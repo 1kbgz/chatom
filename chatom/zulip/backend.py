@@ -393,7 +393,7 @@ class ZulipBackend(BackendBase):
             return value.split(":", 1)[1] if ":" in value else value
         return None
 
-    async def send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> ZulipMessage:
+    async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> ZulipMessage:
         self._ensure_connected()
         channel_id = await self._resolve_channel_id(channel)
         thread = kwargs.pop("thread", None)

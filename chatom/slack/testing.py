@@ -464,7 +464,7 @@ class MockSlackBackend(SlackBackend):
         messages = sorted(messages, key=lambda m: m.ts or "")
         return list(messages[:limit])
 
-    async def send_message(
+    async def _send_message(
         self,
         channel: str | Channel,
         content: str,

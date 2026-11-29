@@ -436,7 +436,11 @@ class IRCBackend(BackendBase):
         messages.sort(key=lambda message: message.created_at or datetime.min.replace(tzinfo=UTC), reverse=True)
         return cast(list[Message], messages[:limit])
 
-    async def send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> IRCMessage:
+    def split_content(self, content: str) -> list[str]:
+        """Send content whole; ``_send_message`` splits it into PRIVMSG lines by byte length."""
+        return [content]
+
+    async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> IRCMessage:
         self._ensure_connected()
         channel_id = await self._resolve_channel_id(channel)
         lines = _irc_lines(content)

@@ -578,7 +578,7 @@ class DiscordBackend(BackendBase):
         except (discord.NotFound, discord.HTTPException, ValueError) as e:
             raise RuntimeError(f"Failed to search messages: {e}") from e
 
-    async def send_message(
+    async def _send_message(
         self,
         channel: str | Channel,
         content: str,

@@ -191,7 +191,7 @@ class MockMatrixBackend(MatrixBackend):
         messages.extend(self._mock_messages.get(channel_id, []))
         return self._filter_message_bounds(messages, before, after)[:limit]
 
-    async def send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> MatrixMessage:
+    async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> MatrixMessage:
         self._ensure_connected()
         channel_id = await self._resolve_channel_id(channel)
         room = self._mock_channels.get(channel_id)

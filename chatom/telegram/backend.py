@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from datetime import datetime
 from logging import getLogger
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 from pydantic import Field
 
@@ -301,7 +301,7 @@ class TelegramBackend(BackendBase):
         # Telegram Bot API does not provide a message history endpoint
         return []
 
-    async def send_message(
+    async def _send_message(
         self,
         channel: str | Channel,
         content: str,
@@ -538,7 +538,7 @@ class TelegramBackend(BackendBase):
         content_parts.append(message.content)
 
         forwarded_content = "".join(content_parts)
-        result = await self.send_message(dest_chat_id, forwarded_content)
+        result = cast(TelegramMessage, await self.send_message(dest_chat_id, forwarded_content))
         result.message_type = MessageType.FORWARD
         result.forwarded_from = message
         return result
