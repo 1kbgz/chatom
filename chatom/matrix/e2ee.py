@@ -408,7 +408,7 @@ class MatrixE2EEBackend(MatrixBackend):
                 if future in state.awaiting_local:
                     state.awaiting_local.remove(future)
 
-    async def send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> MatrixMessage:
+    async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> MatrixMessage:
         """Send an HTML-formatted message, encrypted when the room is."""
         self._ensure_connected()
         state = await self._room_state(channel)

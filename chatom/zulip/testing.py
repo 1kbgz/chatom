@@ -166,7 +166,7 @@ class MockZulipBackend(ZulipBackend):
             messages = [message for message in messages if message.created_at and message.created_at >= after_id]
         return sorted(messages, key=lambda message: int(message.id), reverse=True)[:limit]
 
-    async def send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> ZulipMessage:
+    async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> ZulipMessage:
         channel_id = channel.id if isinstance(channel, Channel) else str(channel)
         topic = kwargs.get("topic") or self._topic_from_thread(kwargs.get("thread")) or self.config.default_topic
         self._message_counter += 1

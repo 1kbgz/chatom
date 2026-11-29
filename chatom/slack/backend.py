@@ -575,7 +575,7 @@ class SlackBackend(BackendBase):
 
         return messages
 
-    async def send_message(
+    async def _send_message(
         self,
         channel: str | Channel,
         content: str,

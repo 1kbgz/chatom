@@ -70,7 +70,7 @@ class MockIRCBackend(IRCBackend):
         await self._messages.put(message)
         return message
 
-    async def send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> IRCMessage:
+    async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> IRCMessage:
         if not self.connected:
             raise ConnectionError("Not connected to IRC. Call connect() first.")
         channel_id = channel.id if isinstance(channel, Channel) else str(channel)

@@ -368,7 +368,11 @@ class MockSymphonyBackend(BackendBase):
 
         return messages
 
-    async def send_message(
+    def split_content(self, content: str) -> list[str]:
+        """Send content whole, as :class:`SymphonyBackend` does."""
+        return [content]
+
+    async def _send_message(
         self,
         channel: str | Channel,
         content: str,

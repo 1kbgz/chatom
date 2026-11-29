@@ -841,7 +841,11 @@ class SymphonyBackend(BackendBase):
         except Exception as e:
             raise RuntimeError(f"Failed to search messages: {e}") from e
 
-    async def send_message(
+    def split_content(self, content: str) -> list[str]:
+        """Send content whole: a MessageML document cannot be cut into separate documents."""
+        return [content]
+
+    async def _send_message(
         self,
         channel: str | Channel,
         content: str,

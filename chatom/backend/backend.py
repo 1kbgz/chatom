@@ -35,6 +35,7 @@ from ..base import (
     UserRegistry,
 )
 from ..format.variant import Format
+from .split import split_content
 
 __all__ = (
     "AttachmentDownloadLimitError",
@@ -964,7 +965,18 @@ class BackendBase(BaseModel):
             return reply_to.id or None
         return str(getattr(reply_to, "id", reply_to)) or None
 
-    @abstractmethod
+    def split_content(self, content: str) -> list[str]:
+        """Split ``content`` into pieces that each fit in one message.
+
+        The default splits at line breaks to fit
+        ``capabilities.max_message_length``, closing and reopening a code block
+        that a split cuts through. Override it for a platform with different
+        rules, or return ``[content]`` to always send one message.
+        """
+        if self.capabilities is None:
+            return [content]
+        return split_content(content, self.capabilities.max_message_length)
+
     async def send_message(
         self,
         channel: str | Channel,
@@ -972,6 +984,12 @@ class BackendBase(BaseModel):
         **kwargs: Any,
     ) -> Message:
         """Send a message to a channel.
+
+        Content longer than the backend allows is split by
+        :meth:`split_content` and sent as several messages. The first carries
+        ``reply_to``, the last carries attachments, embeds, and other extras,
+        and every one goes to the same ``thread``. Backends implement
+        :meth:`_send_message`, which sends one piece.
 
         Standardized optional kwargs (recognized by every backend):
 
@@ -1005,7 +1023,33 @@ class BackendBase(BaseModel):
             >>> msg = await backend.send_message("C123", "In thread", thread=parent_msg)
             >>> msg = await backend.send_message("C123", "Replying", reply_to=parent_msg)
         """
-        raise NotImplementedError("Subclass must implement send_message()")
+        pieces = self.split_content(content)
+        if len(pieces) <= 1:
+            return await self._send_message(channel, content, **kwargs)
+        reply_to = kwargs.pop("reply_to", None)
+        shared = {key: kwargs.pop(key) for key in ("thread", "thread_id") if key in kwargs}
+        sent: list[Message] = []
+        for index, piece in enumerate(pieces):
+            piece_kwargs = dict(shared)
+            if index == 0 and reply_to is not None:
+                piece_kwargs["reply_to"] = reply_to
+            if index == len(pieces) - 1:
+                piece_kwargs.update(kwargs)
+            sent.append(await self._send_message(channel, piece, **piece_kwargs))
+        return sent[0]
+
+    async def _send_message(
+        self,
+        channel: str | Channel,
+        content: str,
+        **kwargs: Any,
+    ) -> Message:
+        """Send ``content`` as one message.
+
+        Backends implement this; :meth:`send_message` calls it once per piece
+        and accepts the same arguments.
+        """
+        raise NotImplementedError("Subclass must implement _send_message()")
 
     async def edit_message(
         self,

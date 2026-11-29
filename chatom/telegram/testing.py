@@ -379,7 +379,7 @@ class MockTelegramBackend(TelegramBackend):
         messages = sorted(messages, key=lambda m: int(m.id), reverse=True)
         return list(messages[:limit])
 
-    async def send_message(
+    async def _send_message(
         self,
         channel: str | Channel,
         content: str,
