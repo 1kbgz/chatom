@@ -46,22 +46,39 @@ def render_nodes(nodes: Iterable[Any], format: FORMAT = Format.MARKDOWN) -> str:
 
     HTML and MessageML separate blocks with their own tags. Text formats need
     a line break between a block and the content beside it, or a heading,
-    list, code fence, or table runs into the preceding text.
+    list, code fence, or table runs into the preceding text. A block whose
+    ``spaced_formats`` includes the format gets a blank line on each side.
     """
     fmt = Format(format) if isinstance(format, str) else format
     separate = fmt not in (Format.HTML, Format.SYMPHONY_MESSAGEML)
     rendered = ""
-    previous_block = False
+    previous: Any = None
     for node in nodes:
         part = node.render(format) if hasattr(node, "render") else str(node)
         if not part:
             continue
-        is_block = getattr(node, "block", False)
-        if separate and (is_block or previous_block) and rendered and not rendered.endswith("\n") and not part.startswith("\n"):
-            rendered += "\n"
+        if separate and rendered and (getattr(node, "block", False) or getattr(previous, "block", False)):
+            spaced = fmt in getattr(node, "spaced_formats", ()) or fmt in getattr(previous, "spaced_formats", ())
+            existing = len(rendered) - len(rendered.rstrip("\n")) + len(part) - len(part.lstrip("\n"))
+            rendered += "\n" * max((2 if spaced else 1) - existing, 0)
         rendered += part
-        previous_block = is_block
+        previous = node
     return rendered
+
+
+def _emphasize(content: str, opener: str, closer: str | None = None) -> str:
+    """Wrap ``content`` in ``opener`` and ``closer``, keeping edge whitespace outside them.
+
+    Markdown and Slack do not treat ``**x **`` or ``* x*`` as emphasis, and
+    Symphony returns ``<b>x </b>`` as Markdown, so whitespace inside the
+    markers would show them literally.
+    """
+    stripped = content.strip()
+    if not stripped:
+        return content
+    lead = content[: len(content) - len(content.lstrip())]
+    trail = content[len(content.rstrip()) :]
+    return f"{lead}{opener}{stripped}{opener if closer is None else closer}{trail}"
 
 
 class TextNode(BaseModel, ABC):
@@ -74,9 +91,12 @@ class TextNode(BaseModel, ABC):
     Attributes:
         block: Whether the node is a block, such as a heading, list, or code
             block, that must start on its own line in text formats.
+        spaced_formats: Formats in which the block also needs a blank line
+            before and after it.
     """
 
     block: ClassVar[bool] = False
+    spaced_formats: ClassVar[frozenset[Format]] = frozenset()
 
     @abstractmethod
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
@@ -116,12 +136,12 @@ class Text(TextNode):
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
         """Render plain text, escaping special characters as needed."""
         text = self.content
+        fmt = Format(format) if isinstance(format, str) else format
 
-        if format in (Format.HTML, "html", Format.TELEGRAM_HTML, "telegram-html", Format.SYMPHONY_MESSAGEML, "symphony-messageml"):
-            # Escape HTML special characters
+        if fmt in (Format.HTML, Format.TELEGRAM_HTML, Format.SYMPHONY_MESSAGEML):
             text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        elif format in (Format.SYMPHONY_MESSAGEML, "symphony-messageml"):
-            # Additional Symphony escapes
+        if fmt == Format.SYMPHONY_MESSAGEML:
+            # Symphony treats ${ and #{ as template expressions.
             text = text.replace("${", "&#36;{").replace("#{", "&#35;{")
 
         return text
@@ -161,11 +181,11 @@ class Bold(TextNode):
         fmt = Format(format) if isinstance(format, str) else format
 
         if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN):
-            return f"**{content}**"
+            return _emphasize(content, "**")
         elif fmt == Format.SLACK_MARKDOWN:
-            return f"*{content}*"
+            return _emphasize(content, "*")
         elif fmt in (Format.HTML, Format.TELEGRAM_HTML, Format.SYMPHONY_MESSAGEML):
-            return f"<b>{content}</b>"
+            return _emphasize(content, "<b>", "</b>")
         return content
 
 
@@ -183,11 +203,11 @@ class Italic(TextNode):
         fmt = Format(format) if isinstance(format, str) else format
 
         if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN):
-            return f"*{content}*"
+            return _emphasize(content, "*")
         elif fmt == Format.SLACK_MARKDOWN:
-            return f"_{content}_"
+            return _emphasize(content, "_")
         elif fmt in (Format.HTML, Format.TELEGRAM_HTML, Format.SYMPHONY_MESSAGEML):
-            return f"<i>{content}</i>"
+            return _emphasize(content, "<i>", "</i>")
         return content
 
 
@@ -205,14 +225,14 @@ class Strikethrough(TextNode):
         fmt = Format(format) if isinstance(format, str) else format
 
         if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN):
-            return f"~~{content}~~"
+            return _emphasize(content, "~~")
         elif fmt == Format.SLACK_MARKDOWN:
-            return f"~{content}~"
+            return _emphasize(content, "~")
         elif fmt == Format.SYMPHONY_MESSAGEML:
             # Symphony does not support <s>; render with dash decoration
-            return f"-{content}-"
+            return _emphasize(content, "-")
         elif fmt in (Format.HTML, Format.TELEGRAM_HTML):
-            return f"<s>{content}</s>"
+            return _emphasize(content, "<s>", "</s>")
         return content
 
 
@@ -232,12 +252,12 @@ class Underline(TextNode):
         fmt = Format(format) if isinstance(format, str) else format
 
         if fmt == Format.DISCORD_MARKDOWN:
-            return f"__{content}__"
+            return _emphasize(content, "__")
         elif fmt == Format.SYMPHONY_MESSAGEML:
             # Symphony does not support <u>; render content as-is
             return content
         elif fmt in (Format.HTML, Format.TELEGRAM_HTML):
-            return f"<u>{content}</u>"
+            return _emphasize(content, "<u>", "</u>")
         # Most formats don't support underline
         return content
 
