@@ -708,22 +708,39 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    HTML and MessageML separate blocks with their own tags. Text formats need</span>
 <span class="sd">    a line break between a block and the content beside it, or a heading,</span>
-<span class="sd">    list, code fence, or table runs into the preceding text.</span>
+<span class="sd">    list, code fence, or table runs into the preceding text. A block whose</span>
+<span class="sd">    ``spaced_formats`` includes the format gets a blank line on each side.</span>
 <span class="sd">    """</span>
     <span class="n">fmt</span> <span class="o">=</span> <span class="n">Format</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">format</span>
     <span class="n">separate</span> <span class="o">=</span> <span class="n">fmt</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">)</span>
     <span class="n">rendered</span> <span class="o">=</span> <span class="s2">""</span>
-    <span class="n">previous_block</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">previous</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">nodes</span><span class="p">:</span>
         <span class="n">part</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="s2">"render"</span><span class="p">)</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">node</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">part</span><span class="p">:</span>
             <span class="k">continue</span>
-        <span class="n">is_block</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="s2">"block"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">separate</span> <span class="ow">and</span> <span class="p">(</span><span class="n">is_block</span> <span class="ow">or</span> <span class="n">previous_block</span><span class="p">)</span> <span class="ow">and</span> <span class="n">rendered</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">rendered</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">part</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">):</span>
-            <span class="n">rendered</span> <span class="o">+=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span>
+        <span class="k">if</span> <span class="n">separate</span> <span class="ow">and</span> <span class="n">rendered</span> <span class="ow">and</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="s2">"block"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">previous</span><span class="p">,</span> <span class="s2">"block"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)):</span>
+            <span class="n">spaced</span> <span class="o">=</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="s2">"spaced_formats"</span><span class="p">,</span> <span class="p">())</span> <span class="ow">or</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">previous</span><span class="p">,</span> <span class="s2">"spaced_formats"</span><span class="p">,</span> <span class="p">())</span>
+            <span class="n">existing</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rendered</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">rendered</span><span class="o">.</span><span class="n">rstrip</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">))</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">))</span>
+            <span class="n">rendered</span> <span class="o">+=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="o">*</span> <span class="nb">max</span><span class="p">((</span><span class="mi">2</span> <span class="k">if</span> <span class="n">spaced</span> <span class="k">else</span> <span class="mi">1</span><span class="p">)</span> <span class="o">-</span> <span class="n">existing</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
         <span class="n">rendered</span> <span class="o">+=</span> <span class="n">part</span>
-        <span class="n">previous_block</span> <span class="o">=</span> <span class="n">is_block</span>
+        <span class="n">previous</span> <span class="o">=</span> <span class="n">node</span>
     <span class="k">return</span> <span class="n">rendered</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">opener</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">closer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Wrap ``content`` in ``opener`` and ``closer``, keeping edge whitespace outside them.</span>
+
+<span class="sd">    Markdown and Slack do not treat ``**x **`` or ``* x*`` as emphasis, and</span>
+<span class="sd">    Symphony returns ``&lt;b&gt;x &lt;/b&gt;`` as Markdown, so whitespace inside the</span>
+<span class="sd">    markers would show them literally.</span>
+<span class="sd">    """</span>
+    <span class="n">stripped</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">stripped</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">content</span>
+    <span class="n">lead</span> <span class="o">=</span> <span class="n">content</span><span class="p">[:</span> <span class="nb">len</span><span class="p">(</span><span class="n">content</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">content</span><span class="o">.</span><span class="n">lstrip</span><span class="p">())]</span>
+    <span class="n">trail</span> <span class="o">=</span> <span class="n">content</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">content</span><span class="o">.</span><span class="n">rstrip</span><span class="p">())</span> <span class="p">:]</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">lead</span><span class="si">}{</span><span class="n">opener</span><span class="si">}{</span><span class="n">stripped</span><span class="si">}{</span><span class="n">opener</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">closer</span><span class="w"> </span><span class="ow">is</span><span class="w"> </span><span class="kc">None</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">closer</span><span class="si">}{</span><span class="n">trail</span><span class="si">}</span><span class="s2">"</span>
 
 
 <div class="viewcode-block" id="TextNode">
@@ -738,9 +755,12 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    Attributes:</span>
 <span class="sd">        block: Whether the node is a block, such as a heading, list, or code</span>
 <span class="sd">            block, that must start on its own line in text formats.</span>
+<span class="sd">        spaced_formats: Formats in which the block also needs a blank line</span>
+<span class="sd">            before and after it.</span>
 <span class="sd">    """</span>
 
     <span class="n">block</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">spaced_formats</span><span class="p">:</span> <span class="n">ClassVar</span><span class="p">[</span><span class="nb">frozenset</span><span class="p">[</span><span class="n">Format</span><span class="p">]]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span>
 
 <div class="viewcode-block" id="TextNode.render">
 <a class="viewcode-back" href="../../../docs/src/api-format.html#chatom.format.text.TextNode.render">[docs]</a>
@@ -788,12 +808,12 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">render</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">format</span><span class="p">:</span> <span class="n">FORMAT</span> <span class="o">=</span> <span class="n">Format</span><span class="o">.</span><span class="n">MARKDOWN</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Render plain text, escaping special characters as needed."""</span>
         <span class="n">text</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">content</span>
+        <span class="n">fmt</span> <span class="o">=</span> <span class="n">Format</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">format</span>
 
-        <span class="k">if</span> <span class="nb">format</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span> <span class="s2">"html"</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">TELEGRAM_HTML</span><span class="p">,</span> <span class="s2">"telegram-html"</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">,</span> <span class="s2">"symphony-messageml"</span><span class="p">):</span>
-            <span class="c1"># Escape HTML special characters</span>
+        <span class="k">if</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">TELEGRAM_HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">):</span>
             <span class="n">text</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"&amp;"</span><span class="p">,</span> <span class="s2">"&amp;amp;"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"&lt;"</span><span class="p">,</span> <span class="s2">"&amp;lt;"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"&gt;"</span><span class="p">,</span> <span class="s2">"&amp;gt;"</span><span class="p">)</span>
-        <span class="k">elif</span> <span class="nb">format</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">,</span> <span class="s2">"symphony-messageml"</span><span class="p">):</span>
-            <span class="c1"># Additional Symphony escapes</span>
+        <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">:</span>
+            <span class="c1"># Symphony treats ${ and #{ as template expressions.</span>
             <span class="n">text</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"${"</span><span class="p">,</span> <span class="s2">"&amp;#36;{"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"#{"</span><span class="p">,</span> <span class="s2">"&amp;#35;{"</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="n">text</span></div>
@@ -845,11 +865,11 @@ window.runMermaid = runMermaid;</script>
         <span class="n">fmt</span> <span class="o">=</span> <span class="n">Format</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">format</span>
 
         <span class="k">if</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">MARKDOWN</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"**</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">**"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"**"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SLACK_MARKDOWN</span><span class="p">:</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"*</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">*"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"*"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">TELEGRAM_HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"&lt;b&gt;</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">&lt;/b&gt;"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"&lt;b&gt;"</span><span class="p">,</span> <span class="s2">"&lt;/b&gt;"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">content</span></div>
 </div>
 
@@ -873,11 +893,11 @@ window.runMermaid = runMermaid;</script>
         <span class="n">fmt</span> <span class="o">=</span> <span class="n">Format</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">format</span>
 
         <span class="k">if</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">MARKDOWN</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"*</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">*"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"*"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SLACK_MARKDOWN</span><span class="p">:</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"_</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">_"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">TELEGRAM_HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"&lt;i&gt;</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">&lt;/i&gt;"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"&lt;i&gt;"</span><span class="p">,</span> <span class="s2">"&lt;/i&gt;"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">content</span></div>
 </div>
 
@@ -901,14 +921,14 @@ window.runMermaid = runMermaid;</script>
         <span class="n">fmt</span> <span class="o">=</span> <span class="n">Format</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">format</span>
 
         <span class="k">if</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">MARKDOWN</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"~~</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">~~"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"~~"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SLACK_MARKDOWN</span><span class="p">:</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"~</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">~"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"~"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">:</span>
             <span class="c1"># Symphony does not support &lt;s&gt;; render with dash decoration</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"-</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">-"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"-"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">TELEGRAM_HTML</span><span class="p">):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"&lt;s&gt;</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">&lt;/s&gt;"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"&lt;s&gt;"</span><span class="p">,</span> <span class="s2">"&lt;/s&gt;"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">content</span></div>
 </div>
 
@@ -934,12 +954,12 @@ window.runMermaid = runMermaid;</script>
         <span class="n">fmt</span> <span class="o">=</span> <span class="n">Format</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">format</span>
 
         <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">:</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"__</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">__"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"__"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">:</span>
             <span class="c1"># Symphony does not support &lt;u&gt;; render content as-is</span>
             <span class="k">return</span> <span class="n">content</span>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">TELEGRAM_HTML</span><span class="p">):</span>
-            <span class="k">return</span> <span class="sa">f</span><span class="s2">"&lt;u&gt;</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">&lt;/u&gt;"</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"&lt;u&gt;"</span><span class="p">,</span> <span class="s2">"&lt;/u&gt;"</span><span class="p">)</span>
         <span class="c1"># Most formats don't support underline</span>
         <span class="k">return</span> <span class="n">content</span></div>
 </div>
