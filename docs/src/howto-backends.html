@@ -409,6 +409,7 @@ set is translated and anything else has to arrive as the character or as an
 </pre></div>
 </div>
 <p><code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.BackendBase.fetch_channel()</span></code> accepts an identifier or named keyword. Methods that accept a channel generally accept either a channel ID or a <code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.Channel</span></code>.</p>
+<p>Content longer than the backend’s <code class="docutils literal notranslate"><span class="pre">max_message_length</span></code> is sent as several messages, split at line breaks. A code block cut by a split is closed and reopened so each message renders on its own. The first message is the reply when <code class="docutils literal notranslate"><span class="pre">reply_to</span></code> is set, the last carries any attachments or embeds, and <code class="docutils literal notranslate"><span class="pre">send_message</span></code> returns the first. IRC and Symphony send content whole: IRC splits into lines itself, and a Symphony MessageML document cannot be divided. A backend changes this by overriding <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.BackendBase.split_content()</span></code>.</p>
 </section>
 <section id="use-the-synchronous-facade">
 <h2>Use the synchronous facade<a class="headerlink" href="#use-the-synchronous-facade" title="Link to this heading">¶</a></h2>

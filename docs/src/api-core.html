@@ -2102,6 +2102,9 @@
     <a href="#chatom.backend.backend.BackendBase.fetch_new_messages">BackendBase.fetch_new_messages()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.backend.backend.BackendBase.split_content">BackendBase.split_content()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.send_message">BackendBase.send_message()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
@@ -8178,9 +8181,24 @@ specific point, typically used for getting updates.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="chatom.backend.backend.BackendBase.split_content">
+<span class="sig-name descname"><span class="pre">split_content</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">content</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chatom/backend/backend.html#BackendBase.split_content"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.backend.backend.BackendBase.split_content" title="Link to this definition">¶</a></dt>
+<dd><p>Split <code class="docutils literal notranslate"><span class="pre">content</span></code> into pieces that each fit in one message.</p>
+<p>The default splits at line breaks to fit
+<code class="docutils literal notranslate"><span class="pre">capabilities.max_message_length</span></code>, closing and reopening a code block
+that a split cuts through. Override it for a platform with different
+rules, or return <code class="docutils literal notranslate"><span class="pre">[content]</span></code> to always send one message.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="chatom.backend.backend.BackendBase.send_message">
-<em class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">send_message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">channel</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#chatom.base.channel.Channel" title="chatom.base.channel.Channel"><span class="pre">Channel</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">content</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.base.message.Message" title="chatom.base.message.Message"><span class="pre">Message</span></a></span></span><a class="reference internal" href="../../_modules/chatom/backend/backend.html#BackendBase.send_message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.backend.backend.BackendBase.send_message" title="Link to this definition">¶</a></dt>
+<em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">send_message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">channel</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#chatom.base.channel.Channel" title="chatom.base.channel.Channel"><span class="pre">Channel</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">content</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.base.message.Message" title="chatom.base.message.Message"><span class="pre">Message</span></a></span></span><a class="reference internal" href="../../_modules/chatom/backend/backend.html#BackendBase.send_message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.backend.backend.BackendBase.send_message" title="Link to this definition">¶</a></dt>
 <dd><p>Send a message to a channel.</p>
+<p>Content longer than the backend allows is split by
+<a class="reference internal" href="#chatom.backend.backend.BackendBase.split_content" title="chatom.backend.backend.BackendBase.split_content"><code class="xref py py-meth docutils literal notranslate"><span class="pre">split_content()</span></code></a> and sent as several messages. The first carries
+<code class="docutils literal notranslate"><span class="pre">reply_to</span></code>, the last carries attachments, embeds, and other extras,
+and every one goes to the same <code class="docutils literal notranslate"><span class="pre">thread</span></code>. Backends implement
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">_send_message()</span></code>, which sends one piece.</p>
 <p>Standardized optional kwargs (recognized by every backend):</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">thread</span></code>: <code class="docutils literal notranslate"><span class="pre">str</span> <span class="pre">|</span> <span class="pre">Thread</span> <span class="pre">|</span> <span class="pre">Message</span> <span class="pre">|</span> <span class="pre">None</span></code> — send into an
@@ -11133,6 +11151,9 @@ to dynamically wrap any async method on the backend.</p>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.fetch_new_messages">BackendBase.fetch_new_messages()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.backend.backend.BackendBase.split_content">BackendBase.split_content()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.send_message">BackendBase.send_message()</a>

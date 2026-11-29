@@ -1115,9 +1115,14 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">cast</span><span class="p">(</span><span class="nb">list</span><span class="p">[</span><span class="n">Message</span><span class="p">],</span> <span class="n">messages</span><span class="p">[:</span><span class="n">limit</span><span class="p">])</span></div>
 
 
-<div class="viewcode-block" id="IRCBackend.send_message">
-<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.irc.backend.IRCBackend.send_message">[docs]</a>
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">send_message</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span><span class="p">,</span> <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">IRCMessage</span><span class="p">:</span>
+<div class="viewcode-block" id="IRCBackend.split_content">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.irc.backend.IRCBackend.split_content">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">split_content</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Send content whole; ``_send_message`` splits it into PRIVMSG lines by byte length."""</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">content</span><span class="p">]</span></div>
+
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_send_message</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span><span class="p">,</span> <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">IRCMessage</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
         <span class="n">channel_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span>
         <span class="n">lines</span> <span class="o">=</span> <span class="n">_irc_lines</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
@@ -1140,8 +1145,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">hostmask</span><span class="o">=</span><span class="n">author</span><span class="o">.</span><span class="n">hostmask</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_remember_message</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">message</span></div>
-
+        <span class="k">return</span> <span class="n">message</span>
 
 <div class="viewcode-block" id="IRCBackend.stream_messages">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.irc.backend.IRCBackend.stream_messages">[docs]</a>

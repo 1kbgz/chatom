@@ -666,7 +666,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncIterator</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">getLogger</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">cast</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">Field</span>
 
@@ -980,9 +980,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">[]</span></div>
 
 
-<div class="viewcode-block" id="TelegramBackend.send_message">
-<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.telegram.backend.TelegramBackend.send_message">[docs]</a>
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">send_message</span><span class="p">(</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_send_message</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span><span class="p">,</span>
         <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -1036,8 +1034,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">msg</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span><span class="o">**</span><span class="n">send_kwargs</span><span class="p">)</span>
         <span class="n">result</span> <span class="o">=</span> <span class="n">TelegramMessage</span><span class="o">.</span><span class="n">from_telegram_message</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="n">result</span></div>
-
+        <span class="k">return</span> <span class="n">result</span>
 
 <div class="viewcode-block" id="TelegramBackend.upload_file">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.telegram.backend.TelegramBackend.upload_file">[docs]</a>
@@ -1234,7 +1231,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">content_parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="p">)</span>
 
         <span class="n">forwarded_content</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">content_parts</span><span class="p">)</span>
-        <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span><span class="n">dest_chat_id</span><span class="p">,</span> <span class="n">forwarded_content</span><span class="p">)</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">cast</span><span class="p">(</span><span class="n">TelegramMessage</span><span class="p">,</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span><span class="n">dest_chat_id</span><span class="p">,</span> <span class="n">forwarded_content</span><span class="p">))</span>
         <span class="n">result</span><span class="o">.</span><span class="n">message_type</span> <span class="o">=</span> <span class="n">MessageType</span><span class="o">.</span><span class="n">FORWARD</span>
         <span class="n">result</span><span class="o">.</span><span class="n">forwarded_from</span> <span class="o">=</span> <span class="n">message</span>
         <span class="k">return</span> <span class="n">result</span></div>

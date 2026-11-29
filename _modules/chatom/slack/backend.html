@@ -1260,9 +1260,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">messages</span></div>
 
 
-<div class="viewcode-block" id="SlackBackend.send_message">
-<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.slack.backend.SlackBackend.send_message">[docs]</a>
-    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">send_message</span><span class="p">(</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_send_message</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span><span class="p">,</span>
         <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -1309,8 +1307,7 @@ window.runMermaid = runMermaid;</script>
 
         <span class="n">msg_data</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"message"</span><span class="p">,</span> <span class="p">{})</span>
         <span class="n">msg_data</span><span class="p">[</span><span class="s2">"ts"</span><span class="p">]</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ts"</span><span class="p">,</span> <span class="n">msg_data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ts"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_parse_slack_message</span><span class="p">(</span><span class="n">msg_data</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">)</span></div>
-
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_parse_slack_message</span><span class="p">(</span><span class="n">msg_data</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">)</span>
 
 <div class="viewcode-block" id="SlackBackend.upload_file">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.slack.backend.SlackBackend.upload_file">[docs]</a>
