@@ -35,7 +35,7 @@ python -m chatom.examples.unified_frontend
 Notice how the outputs differ:
 
 - Slack uses mrkdwn and a fixed-width table.
-- Discord uses Discord-flavored Markdown and a Markdown table.
+- Discord uses Discord-flavored Markdown and, since Discord has no tables, a fixed-width table in a code block.
 - Symphony and Matrix use HTML elements.
 - Telegram uses its supported HTML subset and a preformatted table.
 - Zulip uses standard Markdown.
