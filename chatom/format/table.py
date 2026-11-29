@@ -81,6 +81,9 @@ class Table(BaseModel):
     """
 
     block: ClassVar[bool] = True
+    # Python-Markdown, which Zulip uses, needs a blank line before a table and
+    # folds a line right after one into the table as another row.
+    spaced_formats: ClassVar[frozenset[Format]] = frozenset({Format.MARKDOWN})
 
     headers: TableRow | None = Field(default=None, description="Header row.")
     rows: list[TableRow] = Field(default_factory=list, description="Data rows.")

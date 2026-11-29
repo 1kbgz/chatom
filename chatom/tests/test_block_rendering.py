@@ -29,8 +29,10 @@ def _sequence() -> FormattedMessage:
 
 
 class TestBlockSeparation:
-    def test_table_starts_on_its_own_line(self):
-        assert _status_message().render(Format.MARKDOWN) == "**Bot Status**\n| Metric | Value |\n|--------|-------|\n| Host   | nuc2  |"
+    def test_markdown_table_has_a_blank_line_on_each_side(self):
+        message = _status_message()
+        message.content.append(Text(content="outro"))
+        assert message.render(Format.MARKDOWN) == "**Bot Status**\n\n| Metric | Value |\n|--------|-------|\n| Host   | nuc2  |\n\noutro"
 
     @pytest.mark.parametrize(
         "fmt, expected",

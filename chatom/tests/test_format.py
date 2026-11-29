@@ -3108,3 +3108,41 @@ class TestBackendBaseDownloadAttachment:
         att = Attachment(id="a", filename="passwd", url="file:///etc/passwd")
         with pytest.raises(ValueError, match="non-http"):
             asyncio.run(backend.download_attachment(att))
+
+
+class TestEmphasisEdgeWhitespace:
+    """Markdown and Slack ignore emphasis markers with whitespace just inside them."""
+
+    @pytest.mark.parametrize(
+        "node_type, fmt, expected",
+        [
+            (Bold, Format.MARKDOWN, "**Environment:** production"),
+            (Bold, Format.DISCORD_MARKDOWN, "**Environment:** production"),
+            (Bold, Format.SLACK_MARKDOWN, "*Environment:* production"),
+            (Italic, Format.DISCORD_MARKDOWN, "*Environment:* production"),
+            (Italic, Format.SLACK_MARKDOWN, "_Environment:_ production"),
+            (Strikethrough, Format.DISCORD_MARKDOWN, "~~Environment:~~ production"),
+            (Strikethrough, Format.SLACK_MARKDOWN, "~Environment:~ production"),
+            (Underline, Format.DISCORD_MARKDOWN, "__Environment:__ production"),
+            (Bold, Format.HTML, "<b>Environment:</b> production"),
+            (Bold, Format.SYMPHONY_MESSAGEML, "<b>Environment:</b> production"),
+            (Italic, Format.TELEGRAM_HTML, "<i>Environment:</i> production"),
+        ],
+    )
+    def test_trailing_space_moves_outside_markers(self, node_type, fmt, expected):
+        node = node_type(child=Text(content="Environment: "))
+        assert (node + Text(content="production")).render(fmt) == expected
+
+    def test_leading_space_moves_outside_markers(self):
+        assert Bold(child=Text(content="  hi")).render(Format.MARKDOWN) == "  **hi**"
+
+    def test_whitespace_only_content_has_no_markers(self):
+        assert Bold(child=Text(content=" ")).render(Format.MARKDOWN) == " "
+
+
+class TestSymphonyTemplateEscaping:
+    def test_template_expressions_are_escaped(self):
+        assert Text(content="cost ${x} #{y} & <z>").render(Format.SYMPHONY_MESSAGEML) == "cost &#36;{x} &#35;{y} &amp; &lt;z&gt;"
+
+    def test_html_does_not_escape_template_expressions(self):
+        assert Text(content="${x}").render(Format.HTML) == "${x}"
