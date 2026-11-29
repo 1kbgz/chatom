@@ -5,7 +5,7 @@ to different output formats.
 """
 
 from html import escape
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import Field
 
@@ -79,6 +79,8 @@ class Table(BaseModel):
         caption: Optional table caption.
         alignments: Column alignments.
     """
+
+    block: ClassVar[bool] = True
 
     headers: TableRow | None = Field(default=None, description="Header row.")
     rows: list[TableRow] = Field(default_factory=list, description="Data rows.")
@@ -157,9 +159,10 @@ class Table(BaseModel):
         """
         fmt = Format(format) if isinstance(format, str) else format
 
-        if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN):
+        if fmt == Format.MARKDOWN:
             return self._render_markdown()
-        elif fmt == Format.SLACK_MARKDOWN:
+        elif fmt in (Format.SLACK_MARKDOWN, Format.DISCORD_MARKDOWN):
+            # Neither Slack nor Discord renders tables; use a monospace code block.
             return self._render_slack()
         elif fmt == Format.TELEGRAM_HTML:
             return self._render_telegram_html()
@@ -222,9 +225,9 @@ class Table(BaseModel):
         return "\n".join(lines)
 
     def _render_slack(self) -> str:
-        """Render as Slack-friendly text table.
+        """Render as a text table in a code block.
 
-        Slack doesn't support Markdown tables, so we use a code block.
+        Slack and Discord don't support Markdown tables.
         """
         if not self.rows and not self.headers:
             return ""

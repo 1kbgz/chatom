@@ -5,7 +5,8 @@ that can be rendered to different output formats (Markdown, HTML, etc.).
 """
 
 from abc import ABC, abstractmethod
-from typing import Union
+from collections.abc import Iterable
+from typing import Any, ClassVar, Union
 
 from pydantic import Field
 
@@ -40,13 +41,42 @@ __all__ = (
 )
 
 
+def render_nodes(nodes: Iterable[Any], format: FORMAT = Format.MARKDOWN) -> str:
+    """Render ``nodes`` in order, starting each block node on its own line.
+
+    HTML and MessageML separate blocks with their own tags. Text formats need
+    a line break between a block and the content beside it, or a heading,
+    list, code fence, or table runs into the preceding text.
+    """
+    fmt = Format(format) if isinstance(format, str) else format
+    separate = fmt not in (Format.HTML, Format.SYMPHONY_MESSAGEML)
+    rendered = ""
+    previous_block = False
+    for node in nodes:
+        part = node.render(format) if hasattr(node, "render") else str(node)
+        if not part:
+            continue
+        is_block = getattr(node, "block", False)
+        if separate and (is_block or previous_block) and rendered and not rendered.endswith("\n") and not part.startswith("\n"):
+            rendered += "\n"
+        rendered += part
+        previous_block = is_block
+    return rendered
+
+
 class TextNode(BaseModel, ABC):
     """Base class for all text formatting nodes.
 
     TextNodes represent semantic text content that can be rendered
     to different output formats. They form a tree structure allowing
     complex nested formatting.
+
+    Attributes:
+        block: Whether the node is a block, such as a heading, list, or code
+            block, that must start on its own line in text formats.
     """
+
+    block: ClassVar[bool] = False
 
     @abstractmethod
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
@@ -240,6 +270,8 @@ class CodeBlock(TextNode):
         language: The programming language for syntax highlighting.
     """
 
+    block: ClassVar[bool] = True
+
     content: str = Field(description="The code content.")
     language: str = Field(default="", description="Programming language for syntax highlighting.")
 
@@ -302,6 +334,8 @@ class Quote(TextNode):
         child: The quoted content.
     """
 
+    block: ClassVar[bool] = True
+
     child: "TextNode" = Field(description="The quoted content.")
 
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
@@ -329,13 +363,15 @@ class Paragraph(TextNode):
         children: The content nodes within the paragraph.
     """
 
+    block: ClassVar[bool] = True
+
     children: list["TextNode"] = Field(
         default_factory=list,
         description="Content nodes within the paragraph.",
     )
 
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
-        content = "".join(child.render(format) for child in self.children)
+        content = render_nodes(self.children, format)
         fmt = Format(format) if isinstance(format, str) else format
 
         if fmt == Format.TELEGRAM_HTML:
@@ -360,6 +396,8 @@ class LineBreak(TextNode):
 
 class HorizontalRule(TextNode):
     """Horizontal rule/divider."""
+
+    block: ClassVar[bool] = True
 
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
         fmt = Format(format) if isinstance(format, str) else format
@@ -391,6 +429,8 @@ class UnorderedList(TextNode):
         items: List items.
     """
 
+    block: ClassVar[bool] = True
+
     items: list[ListItem] = Field(
         default_factory=list,
         description="List items.",
@@ -417,6 +457,8 @@ class OrderedList(TextNode):
         items: List items.
         start: Starting number.
     """
+
+    block: ClassVar[bool] = True
 
     items: list[ListItem] = Field(
         default_factory=list,
@@ -446,6 +488,8 @@ class Heading(TextNode):
         child: The heading content.
         level: Heading level (1-6).
     """
+
+    block: ClassVar[bool] = True
 
     child: "TextNode" = Field(description="The heading content.")
     level: int = Field(default=1, ge=1, le=6, description="Heading level (1-6).")
@@ -561,7 +605,7 @@ class Span(TextNode):
     )
 
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
-        return "".join(child.render(format) for child in self.children)
+        return render_nodes(self.children, format)
 
     def __add__(self, other: Union["TextNode", str]) -> "Span":
         if isinstance(other, str):
@@ -583,7 +627,7 @@ class Document(TextNode):
 
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
         fmt = Format(format) if isinstance(format, str) else format
-        content = "".join(child.render(format) for child in self.children)
+        content = render_nodes(self.children, format)
 
         if fmt in (Format.HTML,):
             return f"<div>{content}</div>"
