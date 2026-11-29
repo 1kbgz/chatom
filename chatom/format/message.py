@@ -33,6 +33,7 @@ from .text import (
     TextNode,
     UnorderedList,
     UserMention,
+    render_nodes,
 )
 from .variant import FORMAT, Format
 
@@ -131,15 +132,7 @@ class FormattedMessage(BaseModel):
         Returns:
             str: The rendered message.
         """
-        parts = []
-
-        for item in self.content:
-            if hasattr(item, "render"):
-                parts.append(item.render(format))
-            else:
-                parts.append(str(item))
-
-        return "".join(parts)
+        return render_nodes(self.content, format)
 
     def render_for(self, backend: str) -> str:
         """Render the message for a specific backend.
