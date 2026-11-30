@@ -256,12 +256,12 @@ class Table(BaseModel):
         parts = ["<table>"]
 
         if self.caption:
-            parts.append(f"<caption>{self.caption}</caption>")
+            parts.append(f"<caption>{escape(self.caption, quote=False)}</caption>")
 
         if self.headers:
             parts.append("<thead><tr>")
             for cell in self.headers.cells:
-                parts.append(f"<th>{cell.content}</th>")
+                parts.append(f"<th>{escape(cell.content, quote=False)}</th>")
             parts.append("</tr></thead>")
 
         if self.rows:
@@ -270,7 +270,7 @@ class Table(BaseModel):
                 parts.append("<tr>")
                 for cell in row.cells:
                     tag = "th" if cell.is_header else "td"
-                    parts.append(f"<{tag}>{cell.content}</{tag}>")
+                    parts.append(f"<{tag}>{escape(cell.content, quote=False)}</{tag}>")
                 parts.append("</tr>")
             parts.append("</tbody>")
 
