@@ -2,10 +2,11 @@
 
 import pytest
 
-from chatom import Channel, User, mention_channel, mention_user
+from chatom import Channel, User, mention_channel, mention_channel_for_backend, mention_user, mention_user_for_backend
 from chatom.discord import DiscordChannel, DiscordUser
 from chatom.slack import SlackChannel, SlackUser
 from chatom.symphony import SymphonyUser
+from chatom.zulip import ZulipUser
 
 
 class TestMentionUser:
@@ -365,3 +366,45 @@ class TestExtractChannelIds:
 
         ids = extract_channel_ids("Join <#C123> and <#C456>!", "slack")
         assert ids == ["C123", "C456"]
+
+
+class TestBackendSpecificMentions:
+    """mention_*_for_backend uses each backend's own mention format for base types."""
+
+    @pytest.mark.parametrize(
+        "backend, expected",
+        [
+            ("telegram", '<a href="tg://user?id=42">Alice Smith</a>'),
+            ("matrix", '<a href="https://matrix.to/#/42">Alice Smith</a>'),
+            ("zulip", "@**Alice Smith|42**"),
+            ("irc", "alice"),
+        ],
+    )
+    def test_base_user_uses_backend_format(self, backend, expected):
+        user = User(id="42", name="Alice Smith", handle="alice")
+        assert mention_user_for_backend(user, backend) == expected
+
+    def test_backend_user_is_used_as_is(self):
+        assert mention_user_for_backend(ZulipUser(id="7", name="Bo"), "zulip") == "@**Bo|7**"
+
+    @pytest.mark.parametrize("backend", ["slack", "discord", "telegram", "matrix", "zulip"])
+    def test_user_without_id_falls_back_to_name(self, backend):
+        assert mention_user_for_backend(User(name="Bob"), backend) == "Bob"
+
+    def test_unregistered_backend_falls_back_to_name(self):
+        assert mention_user_for_backend(User(id="1", name="Bob"), "line") == "Bob"
+
+    @pytest.mark.parametrize(
+        "backend, expected",
+        [
+            ("slack", "<#C1>"),
+            ("matrix", '<a href="https://matrix.to/#/C1">general</a>'),
+            ("zulip", "#**general**"),
+        ],
+    )
+    def test_base_channel_uses_backend_format(self, backend, expected):
+        assert mention_channel_for_backend(Channel(id="C1", name="general"), backend) == expected
+
+    @pytest.mark.parametrize("backend", ["slack", "matrix", "zulip"])
+    def test_channel_without_id_falls_back_to_name(self, backend):
+        assert mention_channel_for_backend(Channel(name="general"), backend) == "#general"

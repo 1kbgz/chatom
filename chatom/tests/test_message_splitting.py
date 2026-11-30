@@ -127,3 +127,10 @@ class TestBackendSplitting:
     def test_symphony_sends_content_whole(self):
         content = "<messageML>" + "a\n" * 30000 + "</messageML>"
         assert SymphonyBackend().split_content(content) == [content]
+
+
+def test_matrix_limit_leaves_room_in_a_matrix_event():
+    from chatom.base import MATRIX_CAPABILITIES
+
+    # body and formatted_body both carry the text inside a 65536-byte event
+    assert 4000 < MATRIX_CAPABILITIES.max_message_length * 2 < 65536

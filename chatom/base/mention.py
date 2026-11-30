@@ -6,7 +6,7 @@ platform-specific mention strings from User objects.
 
 import re
 from functools import singledispatch
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from .channel import Channel
 from .user import User
@@ -75,6 +75,23 @@ def mention_channel(channel: Channel) -> str:
     return f"#{channel.id}"
 
 
+def _as_backend_type(instance: User | Channel, backend: str) -> User | Channel:
+    """Return ``instance`` as ``backend``'s subtype so its mention function applies.
+
+    A backend-specific instance is returned unchanged. If the backend has no
+    registered subtype, the base instance is returned and the generic mention
+    is used.
+    """
+    from .conversion import ConversionError, promote
+
+    if type(instance) not in (User, Channel):
+        return instance
+    try:
+        return cast(User | Channel, promote(instance, backend))
+    except ConversionError:
+        return instance
+
+
 def mention_user_for_backend(user: User, backend: "BACKEND") -> str:
     """Generate a mention string for a user based on the backend platform.
 
@@ -100,21 +117,12 @@ def mention_user_for_backend(user: User, backend: "BACKEND") -> str:
     """
     backend_lower = backend.lower() if isinstance(backend, str) else backend
 
-    if backend_lower == "discord" or backend_lower == "slack":
-        if user.id:
-            return f"<@{user.id}>"
+    if not user.id:
+        # Platform mentions need an ID; Symphony can also mention by email.
+        if backend_lower == "symphony":
+            return f'<mention email="{user.email}"/>' if user.email else f"@{user.display_name}"
         return user.display_name
-
-    elif backend_lower == "symphony":
-        if user.id:
-            return f'<mention uid="{user.id}"/>'
-        elif user.email:
-            return f'<mention email="{user.email}"/>'
-        return f"@{user.display_name}"
-
-    else:
-        # Fallback to display name
-        return user.display_name
+    return mention_user(_as_backend_type(user, backend_lower))
 
 
 def mention_channel_for_backend(channel: Channel, backend: "BACKEND") -> str:
@@ -135,16 +143,9 @@ def mention_channel_for_backend(channel: Channel, backend: "BACKEND") -> str:
     """
     backend_lower = backend.lower() if isinstance(backend, str) else backend
 
-    if backend_lower in ("discord", "slack"):
-        if channel.id:
-            return f"<#{channel.id}>"
+    if not channel.id:
         return f"#{channel.name}"
-
-    else:
-        # Default format
-        if channel.name:
-            return f"#{channel.name}"
-        return f"#{channel.id}"
+    return mention_channel(_as_backend_type(channel, backend_lower))
 
 
 class MentionMatch(NamedTuple):
