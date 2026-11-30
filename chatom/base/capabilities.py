@@ -354,7 +354,10 @@ MATRIX_CAPABILITIES = BackendCapabilities(
             Capability.DELETING,
             Capability.PRESENCE,
         }
-    )
+    ),
+    # A Matrix event is capped at 65536 bytes and carries both the plain body
+    # and the HTML formatted_body, so leave room for both plus JSON overhead.
+    max_message_length=16000,
 )
 
 ZULIP_CAPABILITIES = BackendCapabilities(
