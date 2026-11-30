@@ -71,3 +71,10 @@ class TestTablesWithoutTableSupport:
 
     def test_discord_status_message(self):
         assert _status_message().render(Format.DISCORD_MARKDOWN) == "**Bot Status**\n```\nMetric | Value\n-------+------\nHost   | nuc2 \n```"
+
+
+def test_html_table_escapes_cell_text():
+    table = Table.from_data(data=[["Mets <&>"]], headers=["<Name>"], caption="A & B")
+    assert table.render(Format.HTML) == (
+        "<table><caption>A &amp; B</caption><thead><tr><th>&lt;Name&gt;</th></tr></thead><tbody><tr><td>Mets &lt;&amp;&gt;</td></tr></tbody></table>"
+    )
