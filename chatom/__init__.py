@@ -102,7 +102,7 @@ from .base import (
     register_backend_type,
     validate_for_backend,
 )
-from .bridge import IdentityMapper, MessageBridge
+from .bridge import Account, IdentityMapper, LinkedIdentity, MessageBridge
 from .enums import (
     ALL_BACKENDS,
     BACKEND,
@@ -201,6 +201,8 @@ __all__ = (
     "TELEGRAM_HTML",
     "ZULIP",
     "ZULIP_CAPABILITIES",
+    # Bridge
+    "Account",
     # Presence
     "Activity",
     "ActivityType",
@@ -253,7 +255,6 @@ __all__ = (
     "Heading",
     "HorizontalRule",
     "Identifiable",
-    # Bridge
     "IdentityMapper",
     "Image",
     # Interactions
@@ -264,6 +265,7 @@ __all__ = (
     "Italic",
     "LineBreak",
     "Link",
+    "LinkedIdentity",
     "ListItem",
     "LookupError",
     # Message

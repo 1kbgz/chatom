@@ -7,45 +7,79 @@ Supports manual linking, automatic discovery, and cached resolution.
 import logging
 from typing import Any
 
-from pydantic import Field
+from pydantic import ConfigDict, Field, model_serializer, model_validator
 
 from chatom.base import BaseModel, User
 
 log = logging.getLogger(__name__)
 
-# Type alias for a backend-qualified user reference
-UserRef = tuple[str, str]  # (backend_name, user_id)
+__all__ = ("Account", "IdentityMapper", "LinkedIdentity")
 
-__all__ = ("IdentityMapper",)
+
+class Account(BaseModel):
+    """One user account on one backend.
+
+    Validates from ``"backend:user_id"``, a ``(backend, user_id)`` pair, or a
+    mapping, and serializes to ``"backend:user_id"``. The user ID may contain
+    colons, as Matrix IDs do; the backend name may not.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    backend: str = Field(description="Backend name, such as slack or discord.")
+    id: str = Field(description="The user's ID on that backend.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _parse(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            backend, separator, user_id = value.partition(":")
+            if not separator or not backend or not user_id:
+                raise ValueError(f"Expected 'backend:user_id', got {value!r}")
+            return {"backend": backend, "id": user_id}
+        if isinstance(value, (tuple, list)) and len(value) == 2:
+            return {"backend": value[0], "id": value[1]}
+        return value
+
+    @model_serializer
+    def _serialize(self) -> str:
+        return str(self)
+
+    def __str__(self) -> str:
+        return f"{self.backend}:{self.id}"
 
 
 class LinkedIdentity(BaseModel):
     """A set of linked user identities across backends.
 
-    Each identity group represents the same person on different platforms,
-    keyed by ``(backend_name, user_id)`` pairs.
+    Each identity group represents the same person on different platforms.
+    Configuration can build one directly::
+
+        LinkedIdentity(name="alice", email="alice@co.com", refs=["slack:U1", "discord:123"])
 
     Attributes:
+        name: A unique name for the person, if they have one.
         email: The shared email address (if known).
-        refs: Set of ``(backend, user_id)`` tuples.
-        users: Cached User objects keyed by backend name.
+        refs: The person's accounts.
+        users: Cached User objects keyed by backend name. Not serialized.
     """
 
+    name: str = Field(default="", description="Unique name for the person.")
     email: str = Field(default="", description="Shared email address.")
-    refs: set[UserRef] = Field(default_factory=set, description="(backend, user_id) pairs.")
-    users: dict[str, User] = Field(default_factory=dict, description="Cached User objects by backend.")
+    refs: set[Account] = Field(default_factory=set, description="The person's accounts, as 'backend:user_id'.")
+    users: dict[str, User] = Field(default_factory=dict, exclude=True, description="Cached User objects by backend.")
 
-    model_config = {"arbitrary_types_allowed": True}  # noqa: RUF012
+    model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
 
     def has_backend(self, backend: str) -> bool:
         """Check if this identity has a mapping for the given backend."""
-        return any(b == backend for b, _ in self.refs)
+        return any(ref.backend == backend for ref in self.refs)
 
     def get_ref(self, backend: str) -> str | None:
         """Get the user ID for a specific backend, or None."""
-        for b, uid in self.refs:
-            if b == backend:
-                return uid
+        for ref in self.refs:
+            if ref.backend == backend:
+                return ref.id
         return None
 
     def get_user(self, backend: str) -> User | None:
@@ -54,7 +88,7 @@ class LinkedIdentity(BaseModel):
 
     def add(self, backend: str, user_id: str, user: User | None = None) -> None:
         """Add a backend reference to this identity group."""
-        self.refs.add((backend, user_id))
+        self.refs.add(Account(backend=backend, id=user_id))
         if user is not None:
             self.users[backend] = user
             if not self.email and user.email:
@@ -87,8 +121,9 @@ class IdentityMapper:
         self._backends: dict[str, Any] = {}  # name -> BackendBase
         self._identities: list[LinkedIdentity] = []
         # Fast lookup indexes
-        self._by_ref: dict[UserRef, LinkedIdentity] = {}  # (backend, uid) -> identity
+        self._by_ref: dict[tuple[str, str], LinkedIdentity] = {}  # (backend, uid) -> identity
         self._by_email: dict[str, LinkedIdentity] = {}  # email -> identity
+        self._by_name: dict[str, LinkedIdentity] = {}  # name -> identity
 
     def register_backend(self, name: str, backend: Any) -> None:
         """Register a backend for user lookups.
@@ -103,6 +138,38 @@ class IdentityMapper:
     def backends(self) -> list[str]:
         """List of registered backend names."""
         return list(self._backends.keys())
+
+    def add_identity(self, identity: LinkedIdentity) -> None:
+        """Index an identity built elsewhere, for example from configuration.
+
+        Raises:
+            ValueError: If its name or one of its accounts already belongs to another identity.
+        """
+        if identity.name and self._by_name.get(identity.name, identity) is not identity:
+            raise ValueError(f"Identity {identity.name!r} already exists")
+        for ref in identity.refs:
+            if self._by_ref.get((ref.backend, ref.id), identity) is not identity:
+                raise ValueError(f"Account {ref} already belongs to another identity")
+        if not any(existing is identity for existing in self._identities):
+            self._identities.append(identity)
+        for ref in identity.refs:
+            self._by_ref[(ref.backend, ref.id)] = identity
+        if identity.email:
+            self._by_email[identity.email] = identity
+        if identity.name:
+            self._by_name[identity.name] = identity
+
+    def identity_for(self, backend: str, user_id: str) -> LinkedIdentity | None:
+        """Return the identity holding the account, from the local index only."""
+        return self._by_ref.get((backend, user_id))
+
+    def identity_named(self, name: str) -> LinkedIdentity | None:
+        """Return the identity with this name."""
+        return self._by_name.get(name)
+
+    def identity_for_email(self, email: str) -> LinkedIdentity | None:
+        """Return the identity with this email address, from the local index only."""
+        return self._by_email.get(email) if email else None
 
     def link(
         self,
@@ -345,6 +412,7 @@ class IdentityMapper:
         self._identities.clear()
         self._by_ref.clear()
         self._by_email.clear()
+        self._by_name.clear()
 
     def _find_identity(self, user: User | str, backend: str = "") -> LinkedIdentity | None:
         """Find the identity group for a user."""
