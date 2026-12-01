@@ -664,6 +664,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">OrderedDict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncIterator</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">getLogger</span>
@@ -1942,6 +1943,10 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># Create a queue for messages</span>
         <span class="n">message_queue</span><span class="p">:</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">[</span><span class="n">SlackMessage</span><span class="p">]</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">()</span>
         <span class="n">stop_event</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Event</span><span class="p">()</span>
+        <span class="c1"># Slack sends a message that mentions the bot twice, as a message event</span>
+        <span class="c1"># and an app_mention event, and retries events it thinks were missed.</span>
+        <span class="c1"># Remember recent (channel, ts) pairs so each message is yielded once.</span>
+        <span class="n">delivered</span><span class="p">:</span> <span class="n">OrderedDict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="n">OrderedDict</span><span class="p">()</span>
 
         <span class="c1"># IMPORTANT: aiohttp SocketModeClient runs handlers in the same event loop,</span>
         <span class="c1"># so handlers MUST be async and can use regular await</span>
@@ -1976,6 +1981,14 @@ window.runMermaid = runMermaid;</script>
                         <span class="c1"># Skip messages from before the stream started</span>
                         <span class="k">if</span> <span class="n">skip_history</span> <span class="ow">and</span> <span class="n">ts</span> <span class="ow">and</span> <span class="nb">float</span><span class="p">(</span><span class="n">ts</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">stream_start_ts</span><span class="p">:</span>
                             <span class="k">return</span>
+
+                        <span class="k">if</span> <span class="n">ts</span><span class="p">:</span>
+                            <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="n">event_channel_id</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span> <span class="n">ts</span><span class="p">)</span>
+                            <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">delivered</span><span class="p">:</span>
+                                <span class="k">return</span>
+                            <span class="n">delivered</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+                            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">delivered</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1000</span><span class="p">:</span>
+                                <span class="n">delivered</span><span class="o">.</span><span class="n">popitem</span><span class="p">(</span><span class="n">last</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 
                         <span class="c1"># Detect if this is a DM based on channel type from event or channel ID pattern</span>
                         <span class="n">channel_type</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channel_type"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
