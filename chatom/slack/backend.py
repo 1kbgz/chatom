@@ -29,7 +29,7 @@ from ..format.variant import Format
 from .channel import SlackChannel
 from .config import SlackConfig
 from .mention import mention_channel as _mention_channel, mention_user as _mention_user
-from .message import SlackMessage
+from .message import SlackMessage, unescape_slack
 from .presence import SlackPresence, SlackPresenceStatus
 from .user import SlackUser
 
@@ -436,7 +436,7 @@ class SlackBackend(BackendBase):
 
         return SlackMessage(
             id=ts,
-            content=msg_data.get("text", ""),
+            content=unescape_slack(msg_data.get("text", "")),
             channel=SlackChannel(id=channel_id) if channel_id else None,
             author=author,
             is_bot=is_bot,
@@ -1299,10 +1299,12 @@ class SlackBackend(BackendBase):
                                 mention_users.append(SlackUser(id=mention_user_id))
 
                         # Create SlackMessage with full user/channel info
+                        # Mentions above come from the escaped text, so text a user
+                        # typed as "<@U123>" does not count as a mention.
                         slack_msg = SlackMessage(
                             id=ts,
-                            content=text,
-                            text=text,
+                            content=unescape_slack(text),
+                            text=unescape_slack(text),
                             author=author,
                             channel=channel_obj,  # Proper SlackChannel object
                             thread=Thread(id=thread_ts) if thread_ts else None,

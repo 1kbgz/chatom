@@ -11,6 +11,7 @@ from pydantic import Field
 
 from chatom.base import BaseModel
 
+from .text import _escape_slack
 from .variant import FORMAT, Format
 
 __all__ = ("Table", "TableAlignment", "TableCell", "TableRow")
@@ -164,8 +165,11 @@ class Table(BaseModel):
 
         if fmt == Format.MARKDOWN:
             return self._render_markdown()
-        elif fmt in (Format.SLACK_MARKDOWN, Format.DISCORD_MARKDOWN):
-            # Neither Slack nor Discord renders tables; use a monospace code block.
+        elif fmt == Format.SLACK_MARKDOWN:
+            # Slack does not render tables; use a monospace code block.
+            return _escape_slack(self._render_slack())
+        elif fmt == Format.DISCORD_MARKDOWN:
+            # Discord does not render tables either.
             return self._render_slack()
         elif fmt == Format.TELEGRAM_HTML:
             return self._render_telegram_html()
