@@ -27,13 +27,13 @@ class FakeSocketModeClient:
         return None
 
 
-def _request(event_type: str, ts: str, channel: str = "C1") -> SimpleNamespace:
-    event = {"type": event_type, "user": "U1", "channel": channel, "text": "<@UBOT> /perms", "ts": ts}
+def _request(event_type: str, ts: str, channel: str = "C1", text: str = "<@UBOT> /perms") -> SimpleNamespace:
+    event = {"type": event_type, "user": "U1", "channel": channel, "text": text, "ts": ts}
     return SimpleNamespace(type="events_api", envelope_id=f"{event_type}-{ts}", payload={"event": event})
 
 
-async def _stream(requests: list[SimpleNamespace]) -> list[str]:
-    """Feed ``requests`` to the stream's listener and return the ts of each message yielded."""
+async def _stream(requests: list[SimpleNamespace], key=lambda message: message.id) -> list:
+    """Feed ``requests`` to the stream's listener and return ``key`` of each message yielded."""
     real_sleep = asyncio.sleep
 
     async def no_wait(delay, *args, **kwargs):
@@ -58,10 +58,10 @@ async def _stream(requests: list[SimpleNamespace]) -> list[str]:
         client = FakeSocketModeClient.instance
         for request in requests:
             await client.socket_mode_request_listeners[0](client, request)
-        yielded.append((await first).id)
+        yielded.append(key(await first))
         while True:
             try:
-                yielded.append((await asyncio.wait_for(stream.__anext__(), timeout=0.2)).id)
+                yielded.append(key(await asyncio.wait_for(stream.__anext__(), timeout=0.2)))
             except (TimeoutError, StopAsyncIteration):
                 break
         await stream.aclose()
@@ -82,3 +82,11 @@ async def test_a_retried_event_is_yielded_once():
 async def test_distinct_messages_are_all_yielded():
     requests = [_request("message", "1.000100"), _request("message", "1.000200"), _request("message", "1.000100", channel="C2")]
     assert await _stream(requests) == ["1.000100", "1.000200", "1.000100"]
+
+
+@pytest.mark.asyncio
+async def test_streamed_text_is_unescaped_and_typed_markup_is_not_a_mention():
+    request = _request("message", "1.000100", text="&lt;@U9&gt; a &lt; b <@U2>")
+    [message] = await _stream([request], key=lambda message: message)
+    assert message.content == "<@U9> a < b <@U2>"
+    assert [user.id for user in message.mentions] == ["U2"]

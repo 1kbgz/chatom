@@ -121,6 +121,11 @@ class TextNode(BaseModel, ABC):
         return Span(children=[self, other])
 
 
+def _escape_slack(text: str) -> str:
+    """Escape the three characters Slack's mrkdwn treats as markup: &, <, and >."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 class Text(TextNode):
     """Plain text content.
 
@@ -138,8 +143,8 @@ class Text(TextNode):
         text = self.content
         fmt = Format(format) if isinstance(format, str) else format
 
-        if fmt in (Format.HTML, Format.TELEGRAM_HTML, Format.SYMPHONY_MESSAGEML):
-            text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        if fmt in (Format.HTML, Format.TELEGRAM_HTML, Format.SYMPHONY_MESSAGEML, Format.SLACK_MARKDOWN):
+            text = _escape_slack(text)
         if fmt == Format.SYMPHONY_MESSAGEML:
             # Symphony treats ${ and #{ as template expressions.
             text = text.replace("${", "&#36;{").replace("#{", "&#35;{")
@@ -274,7 +279,9 @@ class Code(TextNode):
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
         fmt = Format(format) if isinstance(format, str) else format
 
-        if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN, Format.SLACK_MARKDOWN):
+        if fmt == Format.SLACK_MARKDOWN:
+            return f"`{_escape_slack(self.content)}`"
+        if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN):
             return f"`{self.content}`"
         elif fmt in (Format.HTML, Format.TELEGRAM_HTML, Format.SYMPHONY_MESSAGEML):
             escaped = self.content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -298,7 +305,9 @@ class CodeBlock(TextNode):
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
         fmt = Format(format) if isinstance(format, str) else format
 
-        if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN, Format.SLACK_MARKDOWN):
+        if fmt == Format.SLACK_MARKDOWN:
+            return f"```{self.language}\n{_escape_slack(self.content)}\n```"
+        if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN):
             return f"```{self.language}\n{self.content}\n```"
         elif fmt == Format.SYMPHONY_MESSAGEML:
             # Symphony MessageML doesn't allow <code> inside <pre>
@@ -336,7 +345,7 @@ class Link(TextNode):
                 return f'[{self.text}]({self.url} "{self.title}")'
             return f"[{self.text}]({self.url})"
         elif fmt == Format.SLACK_MARKDOWN:
-            return f"<{self.url}|{self.text}>"
+            return f"<{self.url}|{_escape_slack(self.text)}>"
         elif fmt == Format.TELEGRAM_HTML:
             return f'<a href="{self.url}">{self.text}</a>'
         elif fmt in (Format.HTML, Format.SYMPHONY_MESSAGEML):

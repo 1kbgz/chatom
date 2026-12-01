@@ -60,6 +60,8 @@ print(content.render("markdown"))
 
 Direct nodes support nested styles, spans, lists, headings, quotes, code, user and channel mentions, emoji, and raw platform markup.
 
+`Text`, code, link text, and table cells are escaped for the target format: `&`, `<`, and `>` become entities in HTML, Telegram HTML, Symphony MessageML, and Slack mrkdwn, so user-supplied text cannot turn into markup. Use `Raw` for markup you mean to send. Incoming Slack messages are unescaped, so `Message.content` shows what the user typed while Slack's own markup, such as `<@U123>`, stays as sent.
+
 ## Mention a user or channel
 
 ```python

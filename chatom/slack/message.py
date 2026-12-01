@@ -49,6 +49,16 @@ class SlackMessageSubtype(str, Enum):
     SLACKBOT_RESPONSE = "slackbot_response"
 
 
+def unescape_slack(text: str) -> str:
+    """Undo Slack's escaping of &, <, and > in message text.
+
+    Slack escapes those characters when a user types them, and leaves its own
+    markup such as ``<@U123>`` and ``<https://example.com|site>`` unescaped,
+    so the result keeps that markup and shows typed characters as typed.
+    """
+    return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+
 class SlackMessage(Message):
     """Slack-specific message with additional Slack fields.
 
@@ -375,8 +385,8 @@ class SlackMessage(Message):
             subtype=subtype,
             is_bot=is_bot,
             blocks=data.get("blocks", []),
-            text=data.get("text", ""),
-            content=data.get("text", ""),
+            text=unescape_slack(data.get("text", "")),
+            content=unescape_slack(data.get("text", "")),
             thread=thread,
             reply_count=data.get("reply_count", 0),
             latest_reply=data.get("latest_reply"),
