@@ -669,58 +669,110 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">Field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">ConfigDict</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">model_serializer</span><span class="p">,</span> <span class="n">model_validator</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">chatom.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">User</span>
 
 <span class="n">log</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 
-<span class="c1"># Type alias for a backend-qualified user reference</span>
-<span class="n">UserRef</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span>  <span class="c1"># (backend_name, user_id)</span>
-
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"IdentityMapper"</span><span class="p">,)</span>
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Account"</span><span class="p">,</span> <span class="s2">"IdentityMapper"</span><span class="p">,</span> <span class="s2">"LinkedIdentity"</span><span class="p">)</span>
 
 
+<div class="viewcode-block" id="Account">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.Account">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""One user account on one backend.</span>
+
+<span class="sd">    Validates from ``"backend:user_id"``, a ``(backend, user_id)`` pair, or a</span>
+<span class="sd">    mapping, and serializes to ``"backend:user_id"``. The user ID may contain</span>
+<span class="sd">    colons, as Matrix IDs do; the backend name may not.</span>
+<span class="sd">    """</span>
+
+    <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">extra</span><span class="o">=</span><span class="s2">"forbid"</span><span class="p">)</span>
+
+    <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"Backend name, such as slack or discord."</span><span class="p">)</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"The user's ID on that backend."</span><span class="p">)</span>
+
+    <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"before"</span><span class="p">)</span>
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_parse</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="n">backend</span><span class="p">,</span> <span class="n">separator</span><span class="p">,</span> <span class="n">user_id</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">separator</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">backend</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">user_id</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Expected 'backend:user_id', got </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="p">{</span><span class="s2">"backend"</span><span class="p">:</span> <span class="n">backend</span><span class="p">,</span> <span class="s2">"id"</span><span class="p">:</span> <span class="n">user_id</span><span class="p">}</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="nb">list</span><span class="p">))</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">{</span><span class="s2">"backend"</span><span class="p">:</span> <span class="n">value</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="s2">"id"</span><span class="p">:</span> <span class="n">value</span><span class="p">[</span><span class="mi">1</span><span class="p">]}</span>
+        <span class="k">return</span> <span class="n">value</span>
+
+    <span class="nd">@model_serializer</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_serialize</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__str__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">backend</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">"</span></div>
+
+
+
+<div class="viewcode-block" id="LinkedIdentity">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.LinkedIdentity">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">LinkedIdentity</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A set of linked user identities across backends.</span>
 
-<span class="sd">    Each identity group represents the same person on different platforms,</span>
-<span class="sd">    keyed by ``(backend_name, user_id)`` pairs.</span>
+<span class="sd">    Each identity group represents the same person on different platforms.</span>
+<span class="sd">    Configuration can build one directly::</span>
+
+<span class="sd">        LinkedIdentity(name="alice", email="alice@co.com", refs=["slack:U1", "discord:123"])</span>
 
 <span class="sd">    Attributes:</span>
+<span class="sd">        name: A unique name for the person, if they have one.</span>
 <span class="sd">        email: The shared email address (if known).</span>
-<span class="sd">        refs: Set of ``(backend, user_id)`` tuples.</span>
-<span class="sd">        users: Cached User objects keyed by backend name.</span>
+<span class="sd">        refs: The person's accounts.</span>
+<span class="sd">        users: Cached User objects keyed by backend name. Not serialized.</span>
 <span class="sd">    """</span>
 
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"Unique name for the person."</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"Shared email address."</span><span class="p">)</span>
-    <span class="n">refs</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">UserRef</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">set</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"(backend, user_id) pairs."</span><span class="p">)</span>
-    <span class="n">users</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">User</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"Cached User objects by backend."</span><span class="p">)</span>
+    <span class="n">refs</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">Account</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">set</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"The person's accounts, as 'backend:user_id'."</span><span class="p">)</span>
+    <span class="n">users</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">User</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">,</span> <span class="n">exclude</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"Cached User objects by backend."</span><span class="p">)</span>
 
-    <span class="n">model_config</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"arbitrary_types_allowed"</span><span class="p">:</span> <span class="kc">True</span><span class="p">}</span>  <span class="c1"># noqa: RUF012</span>
+    <span class="n">model_config</span> <span class="o">=</span> <span class="n">ConfigDict</span><span class="p">(</span><span class="n">arbitrary_types_allowed</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">extra</span><span class="o">=</span><span class="s2">"forbid"</span><span class="p">)</span>
 
+<div class="viewcode-block" id="LinkedIdentity.has_backend">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.has_backend">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">has_backend</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Check if this identity has a mapping for the given backend."""</span>
-        <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">b</span> <span class="o">==</span> <span class="n">backend</span> <span class="k">for</span> <span class="n">b</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">refs</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">ref</span><span class="o">.</span><span class="n">backend</span> <span class="o">==</span> <span class="n">backend</span> <span class="k">for</span> <span class="n">ref</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">refs</span><span class="p">)</span></div>
 
+
+<div class="viewcode-block" id="LinkedIdentity.get_ref">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.get_ref">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">get_ref</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Get the user ID for a specific backend, or None."""</span>
-        <span class="k">for</span> <span class="n">b</span><span class="p">,</span> <span class="n">uid</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">refs</span><span class="p">:</span>
-            <span class="k">if</span> <span class="n">b</span> <span class="o">==</span> <span class="n">backend</span><span class="p">:</span>
-                <span class="k">return</span> <span class="n">uid</span>
-        <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">for</span> <span class="n">ref</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">refs</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">ref</span><span class="o">.</span><span class="n">backend</span> <span class="o">==</span> <span class="n">backend</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">ref</span><span class="o">.</span><span class="n">id</span>
+        <span class="k">return</span> <span class="kc">None</span></div>
 
+
+<div class="viewcode-block" id="LinkedIdentity.get_user">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.get_user">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">get_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">User</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Get the cached User object for a backend, or None."""</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span></div>
 
+
+<div class="viewcode-block" id="LinkedIdentity.add">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.add">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="n">User</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Add a backend reference to this identity group."""</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">refs</span><span class="o">.</span><span class="n">add</span><span class="p">((</span><span class="n">backend</span><span class="p">,</span> <span class="n">user_id</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">refs</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">Account</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="n">user_id</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">user</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="p">[</span><span class="n">backend</span><span class="p">]</span> <span class="o">=</span> <span class="n">user</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">email</span> <span class="ow">and</span> <span class="n">user</span><span class="o">.</span><span class="n">email</span><span class="p">:</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="n">user</span><span class="o">.</span><span class="n">email</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">email</span> <span class="o">=</span> <span class="n">user</span><span class="o">.</span><span class="n">email</span></div>
+</div>
+
 
 
 <div class="viewcode-block" id="IdentityMapper">
@@ -751,8 +803,9 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">_backends</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># name -&gt; BackendBase</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_identities</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">LinkedIdentity</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="c1"># Fast lookup indexes</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_by_ref</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">UserRef</span><span class="p">,</span> <span class="n">LinkedIdentity</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># (backend, uid) -&gt; identity</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_by_ref</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span> <span class="n">LinkedIdentity</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># (backend, uid) -&gt; identity</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_by_email</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">LinkedIdentity</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># email -&gt; identity</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_by_name</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">LinkedIdentity</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># name -&gt; identity</span>
 
 <div class="viewcode-block" id="IdentityMapper.register_backend">
 <a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.IdentityMapper.register_backend">[docs]</a>
@@ -770,6 +823,50 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">backends</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""List of registered backend names."""</span>
         <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_backends</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
+
+<div class="viewcode-block" id="IdentityMapper.add_identity">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.IdentityMapper.add_identity">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">add_identity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="n">LinkedIdentity</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Index an identity built elsewhere, for example from configuration.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValueError: If its name or one of its accounts already belongs to another identity.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">identity</span><span class="o">.</span><span class="n">name</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_by_name</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">identity</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">identity</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">identity</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Identity </span><span class="si">{</span><span class="n">identity</span><span class="o">.</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> already exists"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">ref</span> <span class="ow">in</span> <span class="n">identity</span><span class="o">.</span><span class="n">refs</span><span class="p">:</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_by_ref</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="n">ref</span><span class="o">.</span><span class="n">backend</span><span class="p">,</span> <span class="n">ref</span><span class="o">.</span><span class="n">id</span><span class="p">),</span> <span class="n">identity</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">identity</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Account </span><span class="si">{</span><span class="n">ref</span><span class="si">}</span><span class="s2"> already belongs to another identity"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">existing</span> <span class="ow">is</span> <span class="n">identity</span> <span class="k">for</span> <span class="n">existing</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_identities</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_identities</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">identity</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">ref</span> <span class="ow">in</span> <span class="n">identity</span><span class="o">.</span><span class="n">refs</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_by_ref</span><span class="p">[(</span><span class="n">ref</span><span class="o">.</span><span class="n">backend</span><span class="p">,</span> <span class="n">ref</span><span class="o">.</span><span class="n">id</span><span class="p">)]</span> <span class="o">=</span> <span class="n">identity</span>
+        <span class="k">if</span> <span class="n">identity</span><span class="o">.</span><span class="n">email</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_by_email</span><span class="p">[</span><span class="n">identity</span><span class="o">.</span><span class="n">email</span><span class="p">]</span> <span class="o">=</span> <span class="n">identity</span>
+        <span class="k">if</span> <span class="n">identity</span><span class="o">.</span><span class="n">name</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_by_name</span><span class="p">[</span><span class="n">identity</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">identity</span></div>
+
+
+<div class="viewcode-block" id="IdentityMapper.identity_for">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.IdentityMapper.identity_for">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">identity_for</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">user_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LinkedIdentity</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the identity holding the account, from the local index only."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_by_ref</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="n">backend</span><span class="p">,</span> <span class="n">user_id</span><span class="p">))</span></div>
+
+
+<div class="viewcode-block" id="IdentityMapper.identity_named">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.IdentityMapper.identity_named">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">identity_named</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LinkedIdentity</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the identity with this name."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_by_name</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="IdentityMapper.identity_for_email">
+<a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.IdentityMapper.identity_for_email">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">identity_for_email</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LinkedIdentity</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the identity with this email address, from the local index only."""</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_by_email</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">email</span><span class="p">)</span> <span class="k">if</span> <span class="n">email</span> <span class="k">else</span> <span class="kc">None</span></div>
+
 
 <div class="viewcode-block" id="IdentityMapper.link">
 <a class="viewcode-back" href="../../../docs/src/api-integrations.html#chatom.bridge.IdentityMapper.link">[docs]</a>
@@ -1031,7 +1128,8 @@ window.runMermaid = runMermaid;</script>
 <span class="w">        </span><span class="sd">"""Clear all mappings."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_identities</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_by_ref</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_by_email</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_by_email</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_by_name</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_find_identity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="n">User</span> <span class="o">|</span> <span class="nb">str</span><span class="p">,</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">LinkedIdentity</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>

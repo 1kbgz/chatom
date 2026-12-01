@@ -259,6 +259,18 @@
     <a href="#chatom.bridge.IdentityMapper.backends">IdentityMapper.backends</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.IdentityMapper.add_identity">IdentityMapper.add_identity()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.IdentityMapper.identity_for">IdentityMapper.identity_for()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.IdentityMapper.identity_named">IdentityMapper.identity_named()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.IdentityMapper.identity_for_email">IdentityMapper.identity_for_email()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.bridge.IdentityMapper.link">IdentityMapper.link()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
@@ -281,6 +293,39 @@
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.bridge.IdentityMapper.clear">IdentityMapper.clear()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.bridge.LinkedIdentity">LinkedIdentity</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.name">LinkedIdentity.name</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.email">LinkedIdentity.email</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.refs">LinkedIdentity.refs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.users">LinkedIdentity.users</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.model_config">LinkedIdentity.model_config</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.has_backend">LinkedIdentity.has_backend()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.get_ref">LinkedIdentity.get_ref()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.get_user">LinkedIdentity.get_user()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.add">LinkedIdentity.add()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.bridge.Account">Account</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#chatom.bridge.MessageBridge">MessageBridge</a>
@@ -412,8 +457,37 @@ the mapper can perform <code class="docutils literal notranslate"><span class="p
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="chatom.bridge.IdentityMapper.add_identity">
+<span class="sig-name descname"><span class="pre">add_identity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">identity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chatom.bridge.LinkedIdentity" title="chatom.bridge.identity.LinkedIdentity"><span class="pre">LinkedIdentity</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.add_identity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.add_identity" title="Link to this definition">¶</a></dt>
+<dd><p>Index an identity built elsewhere, for example from configuration.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – If its name or one of its accounts already belongs to another identity.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chatom.bridge.IdentityMapper.identity_for">
+<span class="sig-name descname"><span class="pre">identity_for</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.bridge.LinkedIdentity" title="chatom.bridge.identity.LinkedIdentity"><span class="pre">LinkedIdentity</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.identity_for"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.identity_for" title="Link to this definition">¶</a></dt>
+<dd><p>Return the identity holding the account, from the local index only.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chatom.bridge.IdentityMapper.identity_named">
+<span class="sig-name descname"><span class="pre">identity_named</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.bridge.LinkedIdentity" title="chatom.bridge.identity.LinkedIdentity"><span class="pre">LinkedIdentity</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.identity_named"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.identity_named" title="Link to this definition">¶</a></dt>
+<dd><p>Return the identity with this name.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chatom.bridge.IdentityMapper.identity_for_email">
+<span class="sig-name descname"><span class="pre">identity_for_email</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.bridge.LinkedIdentity" title="chatom.bridge.identity.LinkedIdentity"><span class="pre">LinkedIdentity</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.identity_for_email"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.identity_for_email" title="Link to this definition">¶</a></dt>
+<dd><p>Return the identity with this email address, from the local index only.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="chatom.bridge.IdentityMapper.link">
-<span class="sig-name descname"><span class="pre">link</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">users</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="api-core.html#chatom.base.user.User" title="chatom.base.user.User"><span class="pre">User</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'email'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backends</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">LinkedIdentity</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.link"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.link" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">link</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">users</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="api-core.html#chatom.base.user.User" title="chatom.base.user.User"><span class="pre">User</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">by</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'email'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backends</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.bridge.LinkedIdentity" title="chatom.bridge.identity.LinkedIdentity"><span class="pre">LinkedIdentity</span></a></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.link"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.link" title="Link to this definition">¶</a></dt>
 <dd><p>Manually link User objects as the same person.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -436,7 +510,7 @@ the user’s class name as a fallback.</p></li>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chatom.bridge.IdentityMapper.link_by_email">
-<em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_by_email</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">LinkedIdentity</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.link_by_email"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.link_by_email" title="Link to this definition">¶</a></dt>
+<em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_by_email</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">email</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.bridge.LinkedIdentity" title="chatom.bridge.identity.LinkedIdentity"><span class="pre">LinkedIdentity</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.link_by_email"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.link_by_email" title="Link to this definition">¶</a></dt>
 <dd><p>Discover and link a user across all registered backends by email.</p>
 <p>Queries each registered backend with <code class="docutils literal notranslate"><span class="pre">fetch_user(email=...)</span></code>.
 If found on 2+ backends, links them into an identity group.</p>
@@ -452,7 +526,7 @@ If found on 2+ backends, links them into an identity group.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chatom.bridge.IdentityMapper.link_all_by_email">
-<em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_all_by_email</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">emails</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">LinkedIdentity</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.link_all_by_email"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.link_all_by_email" title="Link to this definition">¶</a></dt>
+<em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_all_by_email</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">emails</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chatom.bridge.LinkedIdentity" title="chatom.bridge.identity.LinkedIdentity"><span class="pre">LinkedIdentity</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.link_all_by_email"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.link_all_by_email" title="Link to this definition">¶</a></dt>
 <dd><p>Link multiple users by email in batch.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -507,7 +581,7 @@ or if the user isn’t already linked).</p></li>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="chatom.bridge.IdentityMapper.get_identity">
-<span class="sig-name descname"><span class="pre">get_identity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="api-core.html#chatom.base.user.User" title="chatom.base.user.User"><span class="pre">User</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">LinkedIdentity</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.get_identity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.get_identity" title="Link to this definition">¶</a></dt>
+<span class="sig-name descname"><span class="pre">get_identity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">user</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="api-core.html#chatom.base.user.User" title="chatom.base.user.User"><span class="pre">User</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.bridge.LinkedIdentity" title="chatom.bridge.identity.LinkedIdentity"><span class="pre">LinkedIdentity</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#IdentityMapper.get_identity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.IdentityMapper.get_identity" title="Link to this definition">¶</a></dt>
 <dd><p>Get the identity group for a user.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -524,7 +598,7 @@ or if the user isn’t already linked).</p></li>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="chatom.bridge.IdentityMapper.identities">
-<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">identities</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">LinkedIdentity</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#chatom.bridge.IdentityMapper.identities" title="Link to this definition">¶</a></dt>
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">identities</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chatom.bridge.LinkedIdentity" title="chatom.bridge.identity.LinkedIdentity"><span class="pre">LinkedIdentity</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#chatom.bridge.IdentityMapper.identities" title="Link to this definition">¶</a></dt>
 <dd><p>All linked identity groups.</p>
 </dd></dl>
 
@@ -534,6 +608,102 @@ or if the user isn’t already linked).</p></li>
 <dd><p>Clear all mappings.</p>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">chatom.bridge.</span></span><span class="sig-name descname"><span class="pre">LinkedIdentity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name:</span> <span class="pre">str</span> <span class="pre">=</span> <span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">email:</span> <span class="pre">str</span> <span class="pre">=</span> <span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">refs:</span> <span class="pre">set[~chatom.bridge.identity.Account]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">users:</span> <span class="pre">dict[str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">~chatom.base.user.User]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#LinkedIdentity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.LinkedIdentity" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="api-core.html#chatom.base.base.BaseModel" title="chatom.base.base.BaseModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseModel</span></code></a></p>
+<p>A set of linked user identities across backends.</p>
+<p>Each identity group represents the same person on different platforms.
+Configuration can build one directly:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">LinkedIdentity</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"alice"</span><span class="p">,</span> <span class="n">email</span><span class="o">=</span><span class="s2">"alice@co.com"</span><span class="p">,</span> <span class="n">refs</span><span class="o">=</span><span class="p">[</span><span class="s2">"slack:U1"</span><span class="p">,</span> <span class="s2">"discord:123"</span><span class="p">])</span>
+</pre></div>
+</div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity.name">
+<span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#chatom.bridge.LinkedIdentity.name" title="Link to this definition">¶</a></dt>
+<dd><p>A unique name for the person, if they have one.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity.email">
+<span class="sig-name descname"><span class="pre">email</span></span><a class="headerlink" href="#chatom.bridge.LinkedIdentity.email" title="Link to this definition">¶</a></dt>
+<dd><p>The shared email address (if known).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity.refs">
+<span class="sig-name descname"><span class="pre">refs</span></span><a class="headerlink" href="#chatom.bridge.LinkedIdentity.refs" title="Link to this definition">¶</a></dt>
+<dd><p>The person’s accounts.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>set[<a class="reference internal" href="#chatom.bridge.Account" title="chatom.bridge.identity.Account">chatom.bridge.identity.Account</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity.users">
+<span class="sig-name descname"><span class="pre">users</span></span><a class="headerlink" href="#chatom.bridge.LinkedIdentity.users" title="Link to this definition">¶</a></dt>
+<dd><p>Cached User objects keyed by backend name. Not serialized.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict[str, <a class="reference internal" href="api-core.html#chatom.base.user.User" title="chatom.base.user.User">chatom.base.user.User</a>]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity.model_config">
+<span class="sig-name descname"><span class="pre">model_config</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">ConfigDict</span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">{'arbitrary_types_allowed':</span> <span class="pre">True,</span> <span class="pre">'extra':</span> <span class="pre">'forbid',</span> <span class="pre">'frozen':</span> <span class="pre">False,</span> <span class="pre">'populate_by_name':</span> <span class="pre">True,</span> <span class="pre">'validate_assignment':</span> <span class="pre">True}</span></em><a class="headerlink" href="#chatom.bridge.LinkedIdentity.model_config" title="Link to this definition">¶</a></dt>
+<dd><p>Configuration for the model, should be a dictionary conforming to [<cite>ConfigDict</cite>][pydantic.config.ConfigDict].</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity.has_backend">
+<span class="sig-name descname"><span class="pre">has_backend</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#LinkedIdentity.has_backend"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.LinkedIdentity.has_backend" title="Link to this definition">¶</a></dt>
+<dd><p>Check if this identity has a mapping for the given backend.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity.get_ref">
+<span class="sig-name descname"><span class="pre">get_ref</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#LinkedIdentity.get_ref"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.LinkedIdentity.get_ref" title="Link to this definition">¶</a></dt>
+<dd><p>Get the user ID for a specific backend, or None.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity.get_user">
+<span class="sig-name descname"><span class="pre">get_user</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="api-core.html#chatom.base.user.User" title="chatom.base.user.User"><span class="pre">User</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#LinkedIdentity.get_user"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.LinkedIdentity.get_user" title="Link to this definition">¶</a></dt>
+<dd><p>Get the cached User object for a backend, or None.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chatom.bridge.LinkedIdentity.add">
+<span class="sig-name descname"><span class="pre">add</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">user</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="api-core.html#chatom.base.user.User" title="chatom.base.user.User"><span class="pre">User</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#LinkedIdentity.add"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.LinkedIdentity.add" title="Link to this definition">¶</a></dt>
+<dd><p>Add a backend reference to this identity group.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chatom.bridge.Account">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">chatom.bridge.</span></span><span class="sig-name descname"><span class="pre">Account</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/chatom/bridge/identity.html#Account"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.bridge.Account" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="api-core.html#chatom.base.base.BaseModel" title="chatom.base.base.BaseModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseModel</span></code></a></p>
+<p>One user account on one backend.</p>
+<p>Validates from <code class="docutils literal notranslate"><span class="pre">&quot;backend:user_id&quot;</span></code>, a <code class="docutils literal notranslate"><span class="pre">(backend,</span> <span class="pre">user_id)</span></code> pair, or a
+mapping, and serializes to <code class="docutils literal notranslate"><span class="pre">&quot;backend:user_id&quot;</span></code>. The user ID may contain
+colons, as Matrix IDs do; the backend name may not.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -790,6 +960,18 @@ and other sync call sites.</p>
     <a href="#chatom.bridge.IdentityMapper.backends">IdentityMapper.backends</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.IdentityMapper.add_identity">IdentityMapper.add_identity()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.IdentityMapper.identity_for">IdentityMapper.identity_for()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.IdentityMapper.identity_named">IdentityMapper.identity_named()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.IdentityMapper.identity_for_email">IdentityMapper.identity_for_email()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.bridge.IdentityMapper.link">IdentityMapper.link()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
@@ -812,6 +994,39 @@ and other sync call sites.</p>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.bridge.IdentityMapper.clear">IdentityMapper.clear()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.bridge.LinkedIdentity">LinkedIdentity</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.name">LinkedIdentity.name</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.email">LinkedIdentity.email</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.refs">LinkedIdentity.refs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.users">LinkedIdentity.users</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.model_config">LinkedIdentity.model_config</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.has_backend">LinkedIdentity.has_backend()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.get_ref">LinkedIdentity.get_ref()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.get_user">LinkedIdentity.get_user()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.bridge.LinkedIdentity.add">LinkedIdentity.add()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.bridge.Account">Account</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#chatom.bridge.MessageBridge">MessageBridge</a>

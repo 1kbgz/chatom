@@ -691,6 +691,8 @@ window.runMermaid = runMermaid;</script>
 </li>
       <li><a href="docs/src/api-backends.html#chatom.irc.user.IRCUser.account">account (chatom.irc.user.IRCUser attribute)</a>
 </li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.Account">Account (class in chatom.bridge)</a>
+</li>
       <li><a href="docs/src/api-backends.html#chatom.symphony.user.SymphonyUser.account_type">account_type (chatom.symphony.user.SymphonyUser attribute)</a>, <a href="docs/src/api-backends.html#id133">[1]</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.interaction.Interaction.action_id">action_id (chatom.base.interaction.Interaction attribute)</a>, <a href="docs/src/api-core.html#id107">[1]</a>
@@ -716,7 +718,11 @@ window.runMermaid = runMermaid;</script>
       <li><a href="docs/src/api-core.html#chatom.base.presence.ActivityType">ActivityType (class in chatom.base.presence)</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.connection.UserRegistry.add">add() (chatom.base.connection.UserRegistry method)</a>
+
+      <ul>
+        <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.add">(chatom.bridge.LinkedIdentity method)</a>
 </li>
+      </ul></li>
       <li><a href="docs/src/api-format.html#chatom.format.message.FormattedMessage.add_action_row">add_action_row() (chatom.format.message.FormattedMessage method)</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.authorization.SimpleAuthorizationPolicy.add_admin">add_admin() (chatom.base.authorization.SimpleAuthorizationPolicy method)</a>
@@ -738,6 +744,8 @@ window.runMermaid = runMermaid;</script>
       <li><a href="docs/src/api-format.html#chatom.format.message.FormattedMessage.add_embed">add_embed() (chatom.format.message.FormattedMessage method)</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.embed.Embed.add_field">add_field() (chatom.base.embed.Embed method)</a>
+</li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.add_identity">add_identity() (chatom.bridge.IdentityMapper method)</a>
 </li>
       <li><a href="docs/src/api-format.html#chatom.format.message.FormattedMessage.add_image">add_image() (chatom.format.message.FormattedMessage method)</a>
 </li>
@@ -825,6 +833,8 @@ window.runMermaid = runMermaid;</script>
       </ul></li>
       <li><a href="docs/src/api-format.html#chatom.format.components.ComponentContainer.add_row">add_row() (chatom.format.components.ComponentContainer method)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="docs/src/api-format.html#chatom.format.components.ActionRow.add_select">add_select() (chatom.format.components.ActionRow method)</a>
 
       <ul>
@@ -833,8 +843,6 @@ window.runMermaid = runMermaid;</script>
         <li><a href="docs/src/api-format.html#chatom.format.message.FormattedMessage.add_select">(chatom.format.message.FormattedMessage method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="docs/src/api-format.html#chatom.format.message.FormattedMessage.add_table">add_table() (chatom.format.message.FormattedMessage method)</a>
 </li>
       <li><a href="docs/src/api-format.html#chatom.format.message.FormattedMessage.add_text">add_text() (chatom.format.message.FormattedMessage method)</a>
@@ -2404,6 +2412,8 @@ window.runMermaid = runMermaid;</script>
       <li><a href="docs/src/api-core.html#chatom.base.user.User.email">email (chatom.base.user.User attribute)</a>, <a href="docs/src/api-core.html#id2">[1]</a>
 
       <ul>
+        <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.email">(chatom.bridge.LinkedIdentity attribute)</a>
+</li>
         <li><a href="docs/src/api-backends.html#chatom.zulip.config.ZulipConfig.email">(chatom.zulip.config.ZulipConfig attribute)</a>
 </li>
       </ul></li>
@@ -2845,8 +2855,6 @@ window.runMermaid = runMermaid;</script>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.message.Message.get_mentioned_user_ids">get_mentioned_user_ids() (chatom.base.message.Message method)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="docs/src/api-core.html#chatom.backend.backend.BackendBase.get_presence">get_presence() (chatom.backend.backend.BackendBase method)</a>
 
       <ul>
@@ -2877,6 +2885,8 @@ window.runMermaid = runMermaid;</script>
         <li><a href="docs/src/api-backends.html#chatom.zulip.testing.MockZulipBackend.get_presence">(chatom.zulip.testing.MockZulipBackend method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="docs/src/api-backends.html#chatom.discord.testing.MockDiscordBackend.get_presence_updates">get_presence_updates() (chatom.discord.testing.MockDiscordBackend method)</a>
 
       <ul>
@@ -2891,6 +2901,8 @@ window.runMermaid = runMermaid;</script>
         <li><a href="docs/src/api-backends.html#chatom.telegram.testing.MockTelegramBackend.get_reactions">(chatom.telegram.testing.MockTelegramBackend method)</a>
 </li>
       </ul></li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.get_ref">get_ref() (chatom.bridge.LinkedIdentity method)</a>
+</li>
       <li><a href="docs/src/api-backends.html#chatom.symphony.config.SymphonyRoomMapper.get_room_id">get_room_id() (chatom.symphony.config.SymphonyRoomMapper method)</a>
 </li>
       <li><a href="docs/src/api-backends.html#chatom.symphony.config.SymphonyRoomMapper.get_room_id_async">get_room_id_async() (chatom.symphony.config.SymphonyRoomMapper method)</a>
@@ -2910,7 +2922,11 @@ window.runMermaid = runMermaid;</script>
 </li>
       </ul></li>
       <li><a href="docs/src/api-core.html#chatom.base.connection.Connection.get_user">get_user() (chatom.base.connection.Connection method)</a>
+
+      <ul>
+        <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.get_user">(chatom.bridge.LinkedIdentity method)</a>
 </li>
+      </ul></li>
       <li><a href="docs/src/api-backends.html#chatom.discord.user.DiscordUser.global_name">global_name (chatom.discord.user.DiscordUser attribute)</a>, <a href="docs/src/api-backends.html#id5">[1]</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.channel.ChannelType.GROUP">GROUP (chatom.base.channel.ChannelType attribute)</a>
@@ -2946,6 +2962,8 @@ window.runMermaid = runMermaid;</script>
       <li><a href="docs/src/api-integrations.html#chatom.handlers.InteractionRegistry.handlers_for">handlers_for() (chatom.handlers.InteractionRegistry method)</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.message.Message.has_attachments">has_attachments (chatom.base.message.Message property)</a>
+</li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.has_backend">has_backend() (chatom.bridge.LinkedIdentity method)</a>
 </li>
       <li><a href="docs/src/api-backends.html#chatom.slack.message.SlackMessage.has_blocks">has_blocks (chatom.slack.message.SlackMessage property)</a>
 </li>
@@ -3075,6 +3093,12 @@ window.runMermaid = runMermaid;</script>
 </li>
       <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.identities">identities (chatom.bridge.IdentityMapper property)</a>
 </li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.identity_for">identity_for() (chatom.bridge.IdentityMapper method)</a>
+</li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.identity_for_email">identity_for_email() (chatom.bridge.IdentityMapper method)</a>
+</li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.identity_named">identity_named() (chatom.bridge.IdentityMapper method)</a>
+</li>
       <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper">IdentityMapper (class in chatom.bridge)</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.presence.PresenceStatus.IDLE">IDLE (chatom.base.presence.PresenceStatus attribute)</a>
@@ -3165,10 +3189,10 @@ window.runMermaid = runMermaid;</script>
         <li><a href="docs/src/api-core.html#chatom.base.channel.Channel.is_complete">(chatom.base.channel.Channel property)</a>
 </li>
       </ul></li>
-      <li><a href="docs/src/api-backends.html#chatom.symphony.message.SymphonyMessage.is_copy_disabled">is_copy_disabled (chatom.symphony.message.SymphonyMessage attribute)</a>, <a href="docs/src/api-backends.html#id153">[1]</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="docs/src/api-backends.html#chatom.symphony.message.SymphonyMessage.is_copy_disabled">is_copy_disabled (chatom.symphony.message.SymphonyMessage attribute)</a>, <a href="docs/src/api-backends.html#id153">[1]</a>
+</li>
       <li><a href="docs/src/api-backends.html#chatom.discord.message.DiscordMessage.is_crossposted">is_crossposted (chatom.discord.message.DiscordMessage property)</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.reaction.Emoji.is_custom">is_custom (chatom.base.reaction.Emoji attribute)</a>, <a href="docs/src/api-core.html#id84">[1]</a>
@@ -3404,6 +3428,8 @@ window.runMermaid = runMermaid;</script>
       <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.link_all_by_email">link_all_by_email() (chatom.bridge.IdentityMapper method)</a>
 </li>
       <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.link_by_email">link_by_email() (chatom.bridge.IdentityMapper method)</a>
+</li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity">LinkedIdentity (class in chatom.bridge)</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.backend.backend_registry.BackendRegistry.list">list() (chatom.backend.backend_registry.BackendRegistry class method)</a>
 </li>
@@ -3743,6 +3769,8 @@ window.runMermaid = runMermaid;</script>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.interaction.InteractionType.MODAL_SUBMIT">MODAL_SUBMIT (chatom.base.interaction.InteractionType attribute)</a>
 </li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.model_config">model_config (chatom.bridge.LinkedIdentity attribute)</a>
+</li>
       <li><a href="docs/src/api-backends.html#chatom.irc.channel.IRCChannel.modes">modes (chatom.irc.channel.IRCChannel attribute)</a>
 </li>
       <li>
@@ -3954,6 +3982,8 @@ window.runMermaid = runMermaid;</script>
         <li><a href="docs/src/api-core.html#chatom.base.thread.Thread.name">(chatom.base.thread.Thread attribute)</a>
 </li>
         <li><a href="docs/src/api-core.html#chatom.base.user.User.name">(chatom.base.user.User attribute)</a>
+</li>
+        <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.name">(chatom.bridge.LinkedIdentity attribute)</a>
 </li>
         <li><a href="docs/src/api-backends.html#chatom.discord.backend.DiscordBackend.name">(chatom.discord.backend.DiscordBackend attribute)</a>, <a href="docs/src/api-backends.html#id39">[1]</a>
 </li>
@@ -4255,6 +4285,8 @@ window.runMermaid = runMermaid;</script>
       <li><a href="docs/src/api-backends.html#chatom.matrix.config.MatrixConfig.recovery_key_str">recovery_key_str (chatom.matrix.config.MatrixConfig property)</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.base.message.Message.reference">reference (chatom.base.message.Message attribute)</a>, <a href="docs/src/api-core.html#id37">[1]</a>
+</li>
+      <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.refs">refs (chatom.bridge.LinkedIdentity attribute)</a>
 </li>
       <li><a href="docs/src/api-core.html#chatom.backend.backend_registry.BackendRegistry.register">register() (chatom.backend.backend_registry.BackendRegistry class method)</a>
 
@@ -5050,6 +5082,8 @@ window.runMermaid = runMermaid;</script>
         <li><a href="docs/src/api-core.html#chatom.base.connection.Connection.users">(chatom.base.connection.Connection attribute)</a>, <a href="docs/src/api-core.html#id137">[1]</a>
 </li>
         <li><a href="docs/src/api-core.html#chatom.base.reaction.Reaction.users">(chatom.base.reaction.Reaction attribute)</a>, <a href="docs/src/api-core.html#id88">[1]</a>
+</li>
+        <li><a href="docs/src/api-integrations.html#chatom.bridge.LinkedIdentity.users">(chatom.bridge.LinkedIdentity attribute)</a>
 </li>
       </ul></li>
   </ul></td>

@@ -291,6 +291,27 @@
 <span class="p">)</span>
 </pre></div>
 </div>
+<p>Identities that are already known, for example from configuration, can be built directly and indexed. An account can be written as a <code class="docutils literal notranslate"><span class="pre">&quot;backend:user_id&quot;</span></code> string, a <code class="docutils literal notranslate"><span class="pre">(backend,</span> <span class="pre">user_id)</span></code> pair, a mapping, or an <code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.Account</span></code>, and the forms can be mixed:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chatom</span><span class="w"> </span><span class="kn">import</span> <span class="n">Account</span><span class="p">,</span> <span class="n">LinkedIdentity</span>
+
+<span class="n">mapper</span><span class="o">.</span><span class="n">add_identity</span><span class="p">(</span>
+    <span class="n">LinkedIdentity</span><span class="o">.</span><span class="n">model_validate</span><span class="p">(</span>
+        <span class="p">{</span>
+            <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"alice"</span><span class="p">,</span>
+            <span class="s2">"email"</span><span class="p">:</span> <span class="s2">"alice@example.com"</span><span class="p">,</span>
+            <span class="s2">"refs"</span><span class="p">:</span> <span class="p">[</span>
+                <span class="s2">"slack:U0123"</span><span class="p">,</span>
+                <span class="p">(</span><span class="s2">"irc"</span><span class="p">,</span> <span class="s2">"alice"</span><span class="p">),</span>
+                <span class="p">{</span><span class="s2">"backend"</span><span class="p">:</span> <span class="s2">"discord"</span><span class="p">,</span> <span class="s2">"id"</span><span class="p">:</span> <span class="s2">"123456789012345678"</span><span class="p">},</span>
+                <span class="n">Account</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="s2">"matrix"</span><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="s2">"@alice:example.org"</span><span class="p">),</span>
+            <span class="p">],</span>
+        <span class="p">}</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="n">mapper</span><span class="o">.</span><span class="n">identity_for</span><span class="p">(</span><span class="s2">"discord"</span><span class="p">,</span> <span class="s2">"123456789012345678"</span><span class="p">)</span><span class="o">.</span><span class="n">name</span>  <span class="c1"># "alice"</span>
+</pre></div>
+</div>
+<p><code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.LinkedIdentity</span></code> and <code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.Account</span></code> serialize to plain values, so identities can be stored and loaded again. Every account serializes as <code class="docutils literal notranslate"><span class="pre">&quot;backend:user_id&quot;</span></code>, whichever form it was given in. <code class="docutils literal notranslate"><span class="pre">identity_for</span></code>, <code class="docutils literal notranslate"><span class="pre">identity_named</span></code>, and <code class="docutils literal notranslate"><span class="pre">identity_for_email</span></code> look only at the local index and make no backend calls.</p>
 </section>
 <section id="map-channels-and-forward">
 <h2>Map channels and forward<a class="headerlink" href="#map-channels-and-forward" title="Link to this heading">¶</a></h2>

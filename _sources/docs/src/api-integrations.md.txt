@@ -9,6 +9,12 @@ Cross-platform bridging, interaction dispatch, agent tools, MCP servers, and CSP
    :members:
    :member-order: bysource
 
+.. autoclass:: chatom.bridge.LinkedIdentity
+   :members:
+   :member-order: bysource
+
+.. autoclass:: chatom.bridge.Account
+
 .. autoclass:: chatom.bridge.MessageBridge
    :members:
    :member-order: bysource

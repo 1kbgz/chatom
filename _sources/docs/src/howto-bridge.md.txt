@@ -24,6 +24,30 @@ mapper.link(
 )
 ```
 
+Identities that are already known, for example from configuration, can be built directly and indexed. An account can be written as a `"backend:user_id"` string, a `(backend, user_id)` pair, a mapping, or an {class}`chatom.Account`, and the forms can be mixed:
+
+```python
+from chatom import Account, LinkedIdentity
+
+mapper.add_identity(
+    LinkedIdentity.model_validate(
+        {
+            "name": "alice",
+            "email": "alice@example.com",
+            "refs": [
+                "slack:U0123",
+                ("irc", "alice"),
+                {"backend": "discord", "id": "123456789012345678"},
+                Account(backend="matrix", id="@alice:example.org"),
+            ],
+        }
+    )
+)
+mapper.identity_for("discord", "123456789012345678").name  # "alice"
+```
+
+{class}`chatom.LinkedIdentity` and {class}`chatom.Account` serialize to plain values, so identities can be stored and loaded again. Every account serializes as `"backend:user_id"`, whichever form it was given in. `identity_for`, `identity_named`, and `identity_for_email` look only at the local index and make no backend calls.
+
 ## Map channels and forward
 
 ```python
