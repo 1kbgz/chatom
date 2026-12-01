@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from logging import getLogger
@@ -1204,6 +1205,10 @@ class SlackBackend(BackendBase):
         # Create a queue for messages
         message_queue: asyncio.Queue[SlackMessage] = asyncio.Queue()
         stop_event = asyncio.Event()
+        # Slack sends a message that mentions the bot twice, as a message event
+        # and an app_mention event, and retries events it thinks were missed.
+        # Remember recent (channel, ts) pairs so each message is yielded once.
+        delivered: OrderedDict[tuple[str, str], None] = OrderedDict()
 
         # IMPORTANT: aiohttp SocketModeClient runs handlers in the same event loop,
         # so handlers MUST be async and can use regular await
@@ -1238,6 +1243,14 @@ class SlackBackend(BackendBase):
                         # Skip messages from before the stream started
                         if skip_history and ts and float(ts) < stream_start_ts:
                             return
+
+                        if ts:
+                            key = (event_channel_id or "", ts)
+                            if key in delivered:
+                                return
+                            delivered[key] = None
+                            if len(delivered) > 1000:
+                                delivered.popitem(last=False)
 
                         # Detect if this is a DM based on channel type from event or channel ID pattern
                         channel_type = event.get("channel_type", "")
