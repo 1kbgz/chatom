@@ -54,7 +54,7 @@ agent = [
     "pydantic-ai>=0.4",
     "openpyxl>=3.1,<4",
     "python-docx>=1,<2",
-    "pypdf>=6,<7",
+    "pypdf>=6,<8",
     "reportlab>=4,<6",
 ]
 develop = [
@@ -77,7 +77,7 @@ develop = [
     "wheel",
     "openpyxl>=3.1,<4",
     "python-docx>=1,<2",
-    "pypdf>=6,<7",
+    "pypdf>=6,<8",
     "reportlab>=4,<6",
     # integrations
     "csp",
