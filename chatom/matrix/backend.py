@@ -311,18 +311,15 @@ class MatrixBackend(BackendBase):
         from nio import MessageDirection
 
         room_id = await self._resolve_channel_id(channel)
-        if not self._next_batch:
-            response = await self._client.sync(timeout=0)
-            self._raise_for_error(response, "Matrix sync failed")
-            self._next_batch = getattr(response, "next_batch", None)
-        if not self._next_batch:
-            return []
 
         # Page backwards until enough messages satisfy the requested range;
         # one chunk is not enough once before/after bounds filter most of it away.
+        # The first request has no from token, so the server starts at the newest
+        # event. A sync token can be older than that: matrix.org has returned
+        # initial syncs that end days before the room's latest message.
         raw: list[Message] = []
         filtered: list[Message] = []
-        start: str = self._next_batch
+        start: str | None = None
         while True:
             response = await self._client.room_messages(
                 room_id,

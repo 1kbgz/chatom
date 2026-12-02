@@ -259,7 +259,7 @@ async def test_fetch_messages_pages_until_limit_is_satisfied(nio_stub) -> None:
 
     assert [message.id for message in messages] == ["$e1", "$e2", "$e3"]
     assert len(client.history_requests) == 3
-    assert [request["start"] for request in client.history_requests] == ["s0", "s1", "s2"]
+    assert [request["start"] for request in client.history_requests] == [None, "s1", "s2"]
 
 
 @pytest.mark.asyncio
@@ -792,39 +792,20 @@ def test_parse_event_without_sender_has_no_author() -> None:
 
 
 @pytest.mark.asyncio
-async def test_fetch_messages_syncs_when_no_batch_token(nio_stub) -> None:
-    client = FakeMatrixClient(
-        pages=[([_event("$e1", 1_700_000_000_000)], None)],
-        syncs=[_Response(next_batch="fresh")],
-    )
+async def test_fetch_messages_starts_at_the_newest_event_without_syncing(nio_stub) -> None:
+    client = FakeMatrixClient(pages=[([_event("$e1", 1_700_000_000_000)], None)])
     backend = _live_backend(client)
-    backend._next_batch = None
+    backend._next_batch = "stale"
 
     messages = await backend.fetch_messages("!room:example.org", limit=5)
 
     assert [message.id for message in messages] == ["$e1"]
-    assert client.calls_to("sync") == [((), {"timeout": 0})]
-    assert client.history_requests[0]["start"] == "fresh"
-    assert backend._next_batch == "fresh"
+    assert client.calls_to("sync") == []
+    assert client.history_requests[0]["start"] is None
 
 
 @pytest.mark.asyncio
-async def test_fetch_messages_returns_empty_without_sync_token(nio_stub) -> None:
-    client = FakeMatrixClient(syncs=[_Response()])
-    backend = _live_backend(client)
-    backend._next_batch = None
-
-    assert await backend.fetch_messages("!room:example.org") == []
-    assert client.history_requests == []
-
-
-@pytest.mark.asyncio
-async def test_fetch_messages_raises_on_sync_and_history_errors(nio_stub) -> None:
-    backend = _live_backend(FakeMatrixClient(syncs=[FakeError(message="sync down")]))
-    backend._next_batch = None
-    with pytest.raises(RuntimeError, match="Matrix sync failed: sync down"):
-        await backend.fetch_messages("!room:example.org")
-
+async def test_fetch_messages_raises_on_history_errors(nio_stub) -> None:
     class HistoryClient(FakeMatrixClient):
         async def room_messages(self, room_id, start=None, direction=None, limit=None):
             return FakeError(message="forbidden")
