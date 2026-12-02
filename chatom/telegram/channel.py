@@ -21,6 +21,17 @@ class TelegramChatType(str, Enum):
     CHANNEL = "channel"
 
 
+# Telegram chat types as chatom channel types. A basic group is a members-only
+# room rather than a group DM, so it is PRIVATE: GROUP would make is_dm true and
+# a bot would treat every message in it as addressed to the bot.
+CHANNEL_TYPES = {
+    "private": ChannelType.DIRECT,
+    "group": ChannelType.PRIVATE,
+    "supergroup": ChannelType.PUBLIC,
+    "channel": ChannelType.ANNOUNCEMENT,
+}
+
+
 class TelegramChannel(Channel):
     """Telegram-specific channel (chat) with additional Telegram fields.
 
@@ -85,13 +96,6 @@ class TelegramChannel(Channel):
         Returns:
             A TelegramChannel instance.
         """
-        # Map Telegram chat type to chatom ChannelType
-        type_map = {
-            "private": ChannelType.DIRECT,
-            "group": ChannelType.GROUP,
-            "supergroup": ChannelType.PUBLIC,
-            "channel": ChannelType.ANNOUNCEMENT,
-        }
         chat_type_str = getattr(chat, "type", "private")
 
         return cls(
@@ -99,7 +103,7 @@ class TelegramChannel(Channel):
             name=getattr(chat, "title", "") or getattr(chat, "first_name", "") or "",
             topic=getattr(chat, "description", "") or "",
             chat_type=TelegramChatType(chat_type_str) if chat_type_str in TelegramChatType.__members__.values() else TelegramChatType.PRIVATE,
-            channel_type=type_map.get(chat_type_str, ChannelType.UNKNOWN),
+            channel_type=CHANNEL_TYPES.get(chat_type_str, ChannelType.UNKNOWN),
             description=getattr(chat, "description", "") or "",
             invite_link=getattr(chat, "invite_link", "") or "",
             has_protected_content=getattr(chat, "has_protected_content", False) or False,
