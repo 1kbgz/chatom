@@ -372,7 +372,13 @@ class MatrixBackend(BackendBase):
 
     @staticmethod
     def _plain_fallback(content: str) -> str:
-        return html.unescape(re.sub(r"<[^>]+>", "", content))
+        """Return the text of HTML content, keeping its line and paragraph breaks."""
+        text = re.sub(r"<br\s*/?>", "\n", content, flags=re.IGNORECASE)
+        text = re.sub(r"<li\b[^>]*>", "- ", text, flags=re.IGNORECASE)
+        text = re.sub(r"</li>", "\n", text, flags=re.IGNORECASE)
+        text = re.sub(r"</(?:p|div|blockquote|pre|h[1-6]|ul|ol)>", "\n\n", text, flags=re.IGNORECASE)
+        text = html.unescape(re.sub(r"<[^>]+>", "", text))
+        return re.sub(r"\n{3,}", "\n\n", text).strip()
 
     @staticmethod
     def _translate_mentions(content: str) -> str:
@@ -411,12 +417,18 @@ class MatrixBackend(BackendBase):
         if not formatted or not _HTML_MARKUP.search(content):
             return {"msgtype": "m.text", "body": content}
         content = self._translate_mentions(content)
-        return {
+        payload = {
             "msgtype": "m.text",
             "body": self._plain_fallback(content),
             "format": "org.matrix.custom.html",
             "formatted_body": content,
         }
+        # Clients notify the users listed in m.mentions; without it they fall
+        # back to matching display names in the body.
+        user_ids = list(dict.fromkeys(unquote(user_id) for user_id in _MATRIX_TO_USER.findall(content)))
+        if user_ids:
+            payload["m.mentions"] = {"user_ids": user_ids}
+        return payload
 
     async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> MatrixMessage:
         """Send an HTML-formatted Matrix room message."""
