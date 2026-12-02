@@ -6,11 +6,13 @@ by prompt injection or malicious tool calls.
 
 import asyncio
 from datetime import UTC, datetime
+from functools import partial
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from chatom.agent.toolset import AccessDeniedError, AccessPolicy, BackendToolset
+from chatom.backend import BackendBase
 from chatom.base import Channel, ChannelType, Message, User
 
 # ---------------------------------------------------------------------------
@@ -32,6 +34,7 @@ def _make_backend(members=None, channel_type=ChannelType.PUBLIC, resolved_channe
         backend.fetch_channel_members = AsyncMock(return_value=members)
     else:
         backend.fetch_channel_members = AsyncMock(side_effect=NotImplementedError("not supported"))
+    backend.is_channel_member = partial(BackendBase.is_channel_member, backend)
 
     # lookup_channel
     resolved_channel = Channel(id=resolved_channel_id, name="general", channel_type=channel_type)
@@ -318,6 +321,43 @@ class TestMembershipCheck:
 
         with pytest.raises(AccessDeniedError, match="no requesting user"):
             _run(toolset._check_channel_access(Channel(id="C123", name="general")))
+
+    def test_invoking_channel_needs_no_membership_check(self):
+        backend = _make_backend(members=None)
+        policy = AccessPolicy(requesting_user=_make_user(), invoking_channel_id="C123", require_membership=True, block_dm_reads=False)
+        _run(_make_toolset(backend, policy)._check_channel_access(Channel(id="C123")))
+        backend.fetch_channel_members.assert_not_called()
+
+    def test_channel_names_may_start_with_a_hash(self):
+        backend = _make_backend()
+        _run(_make_toolset(backend, AccessPolicy())._resolve_channel_full(Channel(name="#general")))
+        backend.lookup_channel.assert_called_once_with(id=None, name="general")
+
+
+class TestSentContent:
+    @pytest.mark.parametrize(
+        ("backend_name", "expected"),
+        [
+            ("slack", "*Thanks* <@U2>"),
+            ("discord", "**Thanks** <@U2>"),
+            ("symphony", '<p><b>Thanks</b> <mention uid="U2"/></p>'),
+        ],
+    )
+    def test_markdown_and_mentions_render_for_the_backend(self, backend_name, expected):
+        backend = _make_backend()
+        backend.name = backend_name
+        backend.lookup_user = AsyncMock(return_value=None)
+        _run(_make_toolset(backend, AccessPolicy()).call("send_message", {"channel": {"id": "C123"}, "content": "**Thanks** <@U2>"}))
+        assert backend.send_message.call_args.kwargs["content"] == expected
+
+    def test_the_requester_is_mentioned_by_name(self):
+        backend = _make_backend()
+        backend.name = "telegram"
+        backend.lookup_user = AsyncMock(return_value=None)
+        toolset = _make_toolset(backend, AccessPolicy(requesting_user=User(id="7", name="Tim")))
+        _run(toolset.call("send_message", {"channel": {"id": "C123"}, "content": "hi <@7>"}))
+        assert backend.send_message.call_args.kwargs["content"] == 'hi <a href="tg://user?id=7">Tim</a>'
+        backend.lookup_user.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

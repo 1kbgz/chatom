@@ -138,6 +138,25 @@ class TelegramBackend(BackendBase):
         self._bot_user_name = None
         self.connected = False
 
+    async def is_channel_member(self, channel: str | Channel, user: str | User) -> bool:
+        """Return whether a user is in a chat, using getChatMember.
+
+        Telegram bots cannot list chat members, so this checks the one user.
+        """
+        from telegram.error import BadRequest
+
+        self._ensure_connected()
+        chat_id = await self._resolve_channel_id(channel)
+        user_id = user.id if isinstance(user, User) else user
+        if chat_id == user_id:
+            # A private chat's ID is the other user's ID.
+            return True
+        try:
+            member = await self._bot.get_chat_member(chat_id=int(chat_id), user_id=int(user_id))
+        except BadRequest:
+            return False
+        return member.status not in ("left", "kicked") and getattr(member, "is_member", True)
+
     def _ensure_connected(self) -> None:
         """Ensure the bot is connected."""
         if not self.connected or self._bot is None:
