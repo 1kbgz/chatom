@@ -195,6 +195,21 @@ class ZulipBackend(BackendBase):
                 return channel
         return None
 
+    async def is_channel_member(self, channel: str | Channel, user: str | User) -> bool:
+        """Return whether ``user`` is subscribed to a stream, or is a recipient of a DM."""
+        self._ensure_connected()
+        user_id = user.id if isinstance(user, User) else user
+        channel_id = await self._resolve_channel_id(channel)
+        if channel_id.startswith("dm:"):
+            return user_id in channel_id[3:].split(",")
+        if not channel_id.isdigit():
+            stream = await self.fetch_channel(name=channel_id)
+            if stream is None:
+                return False
+            channel_id = stream.id
+        response = await self._call(self._client.call_endpoint, f"streams/{channel_id}/members", "GET")
+        return user_id in {str(member) for member in response.get("subscribers", [])}
+
     @staticmethod
     def _topic_thread(channel: ZulipChannel, topic: str) -> Thread:
         return Thread(id=f"{channel.id}:{topic}", name=topic, parent_channel=channel)

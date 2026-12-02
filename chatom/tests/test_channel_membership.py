@@ -105,3 +105,53 @@ async def test_slack_lists_every_page_of_members():
         backend._async_client.conversations_members = AsyncMock(return_value={"members": ["U2"]})
         assert await backend.is_channel_member("C1", "U2")
         assert not await backend.is_channel_member("C1", "U3")
+
+
+@pytest.mark.asyncio
+async def test_zulip_checks_stream_subscribers_and_dm_recipients():
+    pytest.importorskip("zulip")
+    from chatom.zulip import ZulipBackend, ZulipConfig
+
+    backend = ZulipBackend(config=ZulipConfig(site="https://chat.example.com", email="bot@example.com", api_key="x"))
+    backend.connected = True
+    backend._client = MagicMock()
+    backend._client.call_endpoint.return_value = {"result": "success", "subscribers": [7, 8]}
+    assert await backend.is_channel_member("12", User(id="8"))
+    assert not await backend.is_channel_member("12", "9")
+    backend._client.call_endpoint.assert_called_with("streams/12/members", "GET")
+    assert await backend.is_channel_member("dm:8,9", "9")
+    assert not await backend.is_channel_member("dm:8,9", "7")
+
+
+@pytest.mark.asyncio
+async def test_matrix_checks_joined_members():
+    pytest.importorskip("nio")
+    from chatom.matrix import MatrixBackend, MatrixConfig
+
+    backend = MatrixBackend(config=MatrixConfig(homeserver="https://matrix.example.com", user_id="@bot:example.com", access_token="x"))
+    backend.connected = True
+    backend._client = MagicMock()
+    backend._client.joined_members = AsyncMock(return_value=SimpleNamespace(members=[SimpleNamespace(user_id="@tim:example.com")]))
+    assert await backend.is_channel_member("!room:example.com", User(id="@tim:example.com"))
+    assert not await backend.is_channel_member("!room:example.com", "@eve:example.com")
+    backend._client.joined_members.assert_called_with("!room:example.com")
+
+
+@pytest.mark.asyncio
+async def test_irc_asks_the_server_for_names():
+    import asyncio
+
+    from chatom.tests.test_irc_backend import attached_backend
+
+    backend, writer = attached_backend()
+    check = asyncio.create_task(backend.is_channel_member("#chatom", "Tim"))
+    await asyncio.sleep(0)
+    assert writer.lines[-1] == "NAMES #chatom"
+    await backend._handle_line(":srv 353 bot = #chatom :@tim +alice bot")
+    await backend._handle_line(":srv 366 bot #chatom :End of /NAMES list.")
+    assert await check
+    check = asyncio.create_task(backend.is_channel_member("#chatom", "eve"))
+    await asyncio.sleep(0)
+    await backend._handle_line(":srv 366 bot #chatom :End of /NAMES list.")
+    assert not await check
+    assert await backend.is_channel_member("tim", "Tim")
