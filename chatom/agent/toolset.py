@@ -78,9 +78,10 @@ class AccessPolicy:
             membership checks.
         invoking_channel_id: The channel where the command was issued. Used
             when ``restrict_to_invoking_channel`` is True.
-        restrict_to_invoking_channel: If True, the agent can only access
-            messages from the channel where the command was invoked.
-            Prevents cross-channel data exfiltration.
+        restrict_to_invoking_channel: If True, the agent can only read
+            from the channel where the command was invoked. Writes to other
+            channels require the requesting user to be a member, so the agent
+            cannot post somewhere the user could not post themselves.
         require_membership: If True, verify the requesting user is a member
             of any channel the agent tries to read. This is the primary
             guardrail against reading rooms the user isn't in.
@@ -528,6 +529,7 @@ class BackendToolset(AbstractToolset[Any]):
         self._per_tool_limits = dict(per_tool_limits) if per_tool_limits else {}
         self._tool_calls_made = 0
         self._per_tool_calls: dict[str, int] = {}
+        self._denials: set[tuple[str, str]] = set()
         # Cache for membership checks to avoid repeated API calls
         self._membership_cache: dict[str, bool] = {}
         # Cache for channel resolution to avoid repeated name→ID lookups
@@ -592,7 +594,15 @@ class BackendToolset(AbstractToolset[Any]):
             result = await handler(tool_args)
         except AccessDeniedError as e:
             logger.warning("Access denied for tool '%s': %s", name, e)
-            return {"error": "access_denied", "message": str(e)}
+            if (name, str(e)) in self._denials:
+                # The model ignored the first denial; end the run instead of looping until a caller timeout.
+                raise
+            self._denials.add((name, str(e)))
+            return {
+                "error": "access_denied",
+                "message": f"{e} This is a policy decision and retrying will not change it. "
+                "Do not call this tool for this target again; tell the user it was not allowed and finish the rest of the request.",
+            }
         except UnknownUserError as e:
             return {"error": "unknown_user", "message": str(e)}
         return _serialize_result(result)
@@ -665,11 +675,12 @@ class BackendToolset(AbstractToolset[Any]):
     # Access control enforcement
     # ------------------------------------------------------------------
 
-    async def _check_channel_access(self, channel: Channel) -> None:
+    async def _check_channel_access(self, channel: Channel, *, write: bool = False) -> None:
         """Enforce all access policy checks for a channel.
 
         Raises AccessDeniedError if the requesting user is not allowed to
-        access the channel.
+        access the channel. ``write`` marks tools that post to or change the
+        channel rather than read it.
         """
         policy = self._policy
         channel_id = channel.id
@@ -688,11 +699,11 @@ class BackendToolset(AbstractToolset[Any]):
             return
 
         # 3. Restrict to invoking channel
-        if policy.restrict_to_invoking_channel and policy.invoking_channel_id:
-            if not channel_id:
-                raise AccessDeniedError("Access restricted to the invoking channel. Could not resolve the requested channel.")
-            if norm_id != normalize(policy.invoking_channel_id):
-                raise AccessDeniedError(f"Access restricted to the invoking channel. Cannot read from channel '{channel.name or channel_id}'.")
+        restricted = policy.restrict_to_invoking_channel and bool(policy.invoking_channel_id)
+        if restricted and not channel_id:
+            raise AccessDeniedError("Access restricted to the invoking channel. Could not resolve the requested channel.")
+        if restricted and not write and norm_id != normalize(policy.invoking_channel_id):
+            raise AccessDeniedError(f"Access restricted to the invoking channel. Cannot read from channel '{channel.name or channel_id}'.")
 
         # 4. Block DM reads
         if policy.block_dm_reads:
@@ -703,7 +714,7 @@ class BackendToolset(AbstractToolset[Any]):
 
         # 5. Membership check. The requester wrote the command in the invoking channel.
         invoked_here = bool(policy.invoking_channel_id) and norm_id == normalize(policy.invoking_channel_id)
-        if policy.require_membership and not invoked_here:
+        if (policy.require_membership or (restricted and write)) and not invoked_here:
             if not policy.requesting_user:
                 raise AccessDeniedError("Membership verification required but no requesting user context available.")
             is_member = await self._check_membership(channel)
@@ -967,7 +978,7 @@ class BackendToolset(AbstractToolset[Any]):
     async def _call_send_message(self, args: dict[str, Any]) -> Any:
         channel = self._channel(args)
         channel = await self._resolve_channel_full(channel)
-        await self._check_channel_access(channel)
+        await self._check_channel_access(channel, write=True)
         content = await self._render(args["content"])
         sent = await self._backend.send_message(
             channel=channel,
@@ -979,7 +990,7 @@ class BackendToolset(AbstractToolset[Any]):
     async def _call_edit_message(self, args: dict[str, Any]) -> Any:
         channel = self._channel(args)
         channel = await self._resolve_channel_full(channel)
-        await self._check_channel_access(channel)
+        await self._check_channel_access(channel, write=True)
         return await self._backend.edit_message(
             message=args["message_id"],
             content=await self._render(args["content"]),
@@ -989,7 +1000,7 @@ class BackendToolset(AbstractToolset[Any]):
     async def _call_add_reaction(self, args: dict[str, Any]) -> Any:
         channel = self._channel(args)
         channel = await self._resolve_channel_full(channel)
-        await self._check_channel_access(channel)
+        await self._check_channel_access(channel, write=True)
         await self._backend.add_reaction(
             message=args["message_id"],
             emoji=args["emoji"],
@@ -999,7 +1010,7 @@ class BackendToolset(AbstractToolset[Any]):
 
     async def _call_remove_reaction(self, args: dict[str, Any]) -> Any:
         channel = self._channel(args)
-        await self._check_channel_access(channel)
+        await self._check_channel_access(channel, write=True)
         await self._backend.remove_reaction(
             message=args["message_id"],
             emoji=args["emoji"],
@@ -1009,7 +1020,7 @@ class BackendToolset(AbstractToolset[Any]):
 
     async def _call_delete_message(self, args: dict[str, Any]) -> Any:
         channel = await self._resolve_channel_full(self._channel(args))
-        await self._check_channel_access(channel)
+        await self._check_channel_access(channel, write=True)
         messages = await self._backend.fetch_messages(channel=channel, limit=self._policy.max_messages_per_request)
         target = next((message for message in messages or [] if message.id == args["message_id"]), None)
         if target is None:
@@ -1131,7 +1142,7 @@ class BackendToolset(AbstractToolset[Any]):
 
         channel = self._channel(args)
         channel = await self._resolve_channel_full(channel)
-        await self._check_channel_access(channel)
+        await self._check_channel_access(channel, write=True)
 
         try:
             data = base64.b64decode(args["data_base64"], validate=True)
@@ -1163,7 +1174,7 @@ class BackendToolset(AbstractToolset[Any]):
         from .files import create_document
 
         channel = await self._resolve_channel_full(self._channel(args))
-        await self._check_channel_access(channel)
+        await self._check_channel_access(channel, write=True)
         if Path(args["filename"]).name != args["filename"]:
             return {"error": "invalid_file", "message": "Use a filename without a directory path."}
         try:
@@ -1210,7 +1221,7 @@ class BackendToolset(AbstractToolset[Any]):
         from pathlib import Path
 
         channel = await self._resolve_channel_full(self._channel(args))
-        await self._check_channel_access(channel)
+        await self._check_channel_access(channel, write=True)
         if Path(args["filename"]).name != args["filename"] or not args["filename"].lower().endswith(".png"):
             return {"error": "invalid_file", "message": "Use a PNG filename without a directory path."}
         try:
