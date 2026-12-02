@@ -249,6 +249,21 @@ class MatrixBackend(BackendBase):
             return cached if isinstance(cached, MatrixChannel) else None
         return None
 
+    async def is_channel_member(self, channel: str | Channel, user: str | User) -> bool:
+        """Return whether ``user`` has joined a room."""
+        self._ensure_connected()
+        user_id = user.id if isinstance(user, User) else user
+        room_id = await self._resolve_channel_id(channel)
+        if room_id.startswith("#"):
+            room = await self.fetch_channel(id=room_id)
+            if room is None:
+                return False
+            room_id = room.id
+        response = await self._client.joined_members(room_id)
+        if response.__class__.__name__.endswith("Error"):
+            return False
+        return any(member.user_id == user_id for member in response.members)
+
     def _parse_message_event(self, event: Any, room_id: str) -> MatrixMessage | None:
         source = self._source(event)
         event_type = source.get("type") or getattr(event, "type", "m.room.message")

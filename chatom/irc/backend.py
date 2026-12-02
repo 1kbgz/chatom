@@ -112,6 +112,7 @@ class IRCBackend(BackendBase):
     _history_waiters: dict[str, asyncio.Future[None]] = PrivateAttr(default_factory=dict)
     _history_batches: dict[str, str] = PrivateAttr(default_factory=dict)
     _pending_joins: dict[str, asyncio.Event] = PrivateAttr(default_factory=dict)
+    _pending_names: dict[str, tuple[asyncio.Event, set[str]]] = PrivateAttr(default_factory=dict)
 
     model_config = {"arbitrary_types_allowed": True}  # noqa: RUF012
 
@@ -241,12 +242,18 @@ class IRCBackend(BackendBase):
         elif command == "353" and len(params) >= 4:
             # RPL_NAMREPLY: the channel's member list, each nick carrying zero or
             # more membership prefixes such as @ or +.
+            names = self._pending_names.get(params[-2].casefold())
             for entry in params[-1].split():
-                self._remember_nick(entry.lstrip("~&@%+"))
+                nick = entry.lstrip("~&@%+")
+                self._remember_nick(nick)
+                if names is not None:
+                    names[1].add(nick.casefold())
         elif command in _JOIN_FINISHED and len(params) >= 2:
             event = self._pending_joins.pop(params[1].casefold(), None)
             if event is not None:
                 event.set()
+            if command == "366" and (names := self._pending_names.get(params[1].casefold())) is not None:
+                names[0].set()
         elif command == "JOIN" and prefix:
             self._remember_nick(IRCUser.from_prefix(prefix))
         elif command == "NICK" and prefix and params:
@@ -406,6 +413,26 @@ class IRCBackend(BackendBase):
             self.channels.add(channel)
             return channel
         return None
+
+    async def is_channel_member(self, channel: str | Channel, user: str | User) -> bool:
+        """Return whether ``user`` is in a channel, from a fresh NAMES reply."""
+        self._ensure_connected()
+        nick = (user.id if isinstance(user, User) else user).casefold()
+        name = await self._resolve_channel_id(channel)
+        if not name.startswith(("#", "&", "+", "!")):
+            # A direct message's channel is the other user's nick.
+            return name.casefold() == nick
+        key = name.casefold()
+        pending = self._pending_names.get(key)
+        if pending is None:
+            pending = self._pending_names[key] = (asyncio.Event(), set())
+            await self._send_command("NAMES", name)
+        event, members = pending
+        try:
+            await asyncio.wait_for(event.wait(), timeout=self.config.timeout)
+        finally:
+            self._pending_names.pop(key, None)
+        return nick in members
 
     async def fetch_messages(
         self,
