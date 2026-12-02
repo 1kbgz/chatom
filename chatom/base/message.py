@@ -167,6 +167,13 @@ class Message(Identifiable):
         validation_alias=AliasChoices("mentions", "tags"),
         serialization_alias="tags",
     )
+    mention_texts: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "For each mentioned user ID, the text in content that mentions them, such as '<@U123>', "
+            "'@**Alice Smith**', or a display name, so a consumer can find or remove the mention."
+        ),
+    )
     attachments: list[Attachment] = Field(
         default_factory=list,
         description="File attachments on the message.",

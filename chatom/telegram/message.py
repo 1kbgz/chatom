@@ -3,6 +3,7 @@
 This module provides the Telegram-specific Message class.
 """
 
+from collections.abc import Callable
 from datetime import UTC
 from typing import TYPE_CHECKING, Any
 
@@ -14,6 +15,12 @@ if TYPE_CHECKING:
     from chatom.format import FormattedMessage
 
 __all__ = ("TelegramMessage",)
+
+
+def _entity_text(text: str, offset: int, length: int) -> str:
+    """Return the text an entity covers. Telegram counts offsets in UTF-16 code units."""
+    encoded = text.encode("utf-16-le")
+    return encoded[offset * 2 : (offset + length) * 2].decode("utf-16-le")
 
 
 def _telegram_attachments(msg: Any) -> list[Attachment]:
@@ -237,22 +244,20 @@ class TelegramMessage(Message):
         date = data.get("date")
         created_at = datetime.fromtimestamp(date, tz=UTC) if isinstance(date, (int, float)) else None
 
+        content = data.get("text", "") or data.get("caption", "") or ""
         # Extract mention entities
         mention_users: list[User] = []
+        mention_texts: dict[str, str] = {}
         for entity in data.get("entities", []):
             if entity.get("type") == "text_mention" and entity.get("user"):
                 u = entity["user"]
-                mention_users.append(
-                    TelegramUser(
-                        id=str(u.get("id", "")),
-                        name=u.get("first_name", ""),
-                        handle=u.get("username", ""),
-                    )
-                )
+                user = TelegramUser(id=str(u.get("id", "")), name=u.get("first_name", ""), handle=u.get("username", ""))
+                mention_users.append(user)
+                mention_texts[user.id] = _entity_text(content, entity.get("offset", 0), entity.get("length", 0))
 
         return cls(
             id=str(msg_id),
-            content=data.get("text", "") or data.get("caption", "") or "",
+            content=content,
             message_id=msg_id,
             chat_id=chat_id,
             channel=channel,
@@ -265,6 +270,7 @@ class TelegramMessage(Message):
             entities=data.get("entities", []),
             has_protected_content=data.get("has_protected_content", False),
             mentions=mention_users,
+            mention_texts=mention_texts,
             raw=data,
             backend="telegram",
         )
@@ -283,16 +289,19 @@ class TelegramMessage(Message):
         author = TelegramUser.from_telegram_user(msg.from_user) if msg.from_user else None
         channel = TelegramChannel.from_telegram_chat(msg.chat) if msg.chat else None
 
+        content = msg.text or msg.caption or ""
         # Extract mention entities
         mention_users: list[User] = []
-        if msg.entities:
-            for entity in msg.entities:
-                if entity.type == "text_mention" and entity.user:
-                    mention_users.append(TelegramUser.from_telegram_user(entity.user))
+        mention_texts: dict[str, str] = {}
+        for entity in msg.entities or ():
+            if entity.type == "text_mention" and entity.user:
+                user = TelegramUser.from_telegram_user(entity.user)
+                mention_users.append(user)
+                mention_texts[user.id] = _entity_text(content, entity.offset, entity.length)
 
         return cls(
             id=str(msg.message_id),
-            content=msg.text or msg.caption or "",
+            content=content,
             message_id=msg.message_id,
             chat_id=str(msg.chat.id) if msg.chat else "",
             channel=channel,
@@ -305,9 +314,26 @@ class TelegramMessage(Message):
             entities=[{"type": e.type, "offset": e.offset, "length": e.length} for e in (msg.entities or [])],
             has_protected_content=getattr(msg, "has_protected_content", False) or False,
             mentions=mention_users,
+            mention_texts=mention_texts,
             attachments=_telegram_attachments(msg),
             backend="telegram",
         )
+
+    def resolve_username_mentions(self, lookup: Callable[[str], User | None]) -> None:
+        """Add the @username mentions that ``lookup`` can resolve.
+
+        Telegram reports an @username mention as text without a user ID, and
+        the Bot API cannot look up a user by username, so ``lookup`` is given
+        the username without its @ and returns a known user or None.
+        """
+        for entity in self.entities:
+            if entity.get("type") != "mention":
+                continue
+            text = _entity_text(self.content, entity.get("offset", 0), entity.get("length", 0))
+            user = lookup(text.removeprefix("@"))
+            if user is not None and user.id not in self.mention_texts:
+                self.mentions.append(user)
+                self.mention_texts[user.id] = text
 
     def mentions_user(self, user: User) -> bool:
         """Check if this message mentions a specific user.

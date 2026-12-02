@@ -217,6 +217,8 @@ async for message in backend.listen(channel=channel):
         await backend.reply_in_thread(message, "pong")
 ```
 
+`message.mentions` lists the users a message mentions, and `message.mention_texts` maps each of their IDs to the text that mentions them in `message.content`, such as `<@U123>` on Slack, `@**Alice Smith**` on Zulip, or the display name shown for a Matrix or Telegram mention. Use it to find or remove mentions in the text. Telegram cannot look up a user by `@username`, so those mentions resolve only for users the bot has already seen send a message.
+
 Use {meth}`chatom.BackendBase.stream_interactions` for button, menu, and modal events. Streaming support depends on the selected backend and its connection mode.
 
 ## Manage presence

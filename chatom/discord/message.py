@@ -3,6 +3,7 @@
 This module provides the Discord-specific Message class.
 """
 
+import re
 from enum import IntEnum
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,16 @@ __all__ = (
     "DiscordMessageFlags",
     "DiscordMessageType",
 )
+
+
+def mention_texts_in(content: str, users: list[User]) -> dict[str, str]:
+    """Return the <@id> or <@!id> text that mentions each user in ``content``."""
+    texts = {}
+    for user in users:
+        match = re.search(rf"<@!?{re.escape(user.id)}>", content)
+        if match:
+            texts[user.id] = match.group(0)
+    return texts
 
 
 class DiscordMessageType(IntEnum):
@@ -337,6 +348,7 @@ class DiscordMessage(Message):
             member=data.get("member"),
             mention_everyone=data.get("mention_everyone", False),
             mentions=mention_users,
+            mention_texts=mention_texts_in(data.get("content", ""), mention_users),
             mention_roles=data.get("mention_roles", []),
             mention_channels=[c.get("id", "") for c in data.get("mention_channels", [])],
             nonce=data.get("nonce"),

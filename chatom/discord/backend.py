@@ -35,7 +35,7 @@ from .channel import DiscordChannel, DiscordChannelType
 from .config import DiscordConfig
 from .guild import DiscordGuild
 from .mention import mention_channel as _mention_channel, mention_user as _mention_user
-from .message import DiscordMessage
+from .message import DiscordMessage, mention_texts_in
 from .presence import DiscordPresence
 from .user import DiscordUser
 
@@ -1590,6 +1590,7 @@ class DiscordBackend(BackendBase):
                     channel=channel,
                     guild=Organization(id=str(msg.guild.id)) if msg.guild else None,
                     mentions=mention_users,
+                    mention_texts=mention_texts_in(msg.content, mention_users),
                     mention_everyone=msg.mention_everyone,
                     mention_roles=[str(r.id) for r in msg.role_mentions] if msg.role_mentions else [],
                     attachments=_discord_attachments(msg),

@@ -331,16 +331,24 @@ class IRCBackend(BackendBase):
         self._presence[author.id] = IRCPresence(user=author, status=PresenceStatus.ONLINE, last_seen=timestamp)
         nickname = self.config.nickname
         mentions: list[User] = []
-        if author.id.casefold() != nickname.casefold() and re.search(
-            rf"(?<![{_NICK_CHARS}]){re.escape(nickname)}(?![{_NICK_CHARS}])", content, re.IGNORECASE
-        ):
+        mention_texts: dict[str, str] = {}
+        own = re.search(rf"(?<![{_NICK_CHARS}]){re.escape(nickname)}(?![{_NICK_CHARS}])", content, re.IGNORECASE)
+        if author.id.casefold() != nickname.casefold() and own:
             mentions.append(IRCUser(id=nickname, name=nickname, handle=nickname, nickname=nickname, is_bot=True))
+            mention_texts[nickname] = own.group(0)
+        # IRC has no mention markup, so treat @nick as a mention of that nickname.
+        for match in re.finditer(rf"(?<![{_NICK_CHARS}])@([{_NICK_CHARS}]+)", content):
+            tagged = match.group(1)
+            if tagged.casefold() != nickname.casefold() and tagged not in mention_texts:
+                mentions.append(IRCUser(id=tagged, name=tagged, handle=tagged, nickname=tagged))
+                mention_texts[tagged] = match.group(0)
         return IRCMessage(
             id=message_id,
             content=content,
             author=author,
             channel=channel,
             mentions=mentions,
+            mention_texts=mention_texts,
             created_at=timestamp,
             message_type=MessageType.SYSTEM if command == "NOTICE" else MessageType.DEFAULT,
             is_system=command == "NOTICE",
