@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>chatom.zulip.backend &#8212; chatom v0.2.8</title>
+    <title>chatom.zulip.backend &#8212; chatom v0.2.9</title>
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../../_static/fuma.css?v=ca04d621" />
     <link rel="stylesheet" type="text/css" href="../../../_static/fuma-code.css?v=a950e949" />
@@ -15,7 +15,7 @@
     <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=6a604523" />
     <link rel="stylesheet" type="text/css" href="../../../_static/fonts/fuma-fonts.css?v=c2892c73" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/custom.css?v=88c24c6a" />
-    <script src="../../../_static/documentation_options.js?v=b01fafc3"></script>
+    <script src="../../../_static/documentation_options.js?v=14672bda"></script>
     <script src="../../../_static/doctools.js?v=9bcbadda"></script>
     <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -453,7 +453,7 @@ window.runMermaid = runMermaid;</script>
   <div class="fd-subnav-inner">
     <button type="button" class="fd-icon-button fd-sidebar-toggle" aria-controls="fd-sidebar" aria-expanded="false" aria-label="Toggle navigation" title="Toggle navigation">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
-    </button><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">chatom v0.2.8</span>
+    </button><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">chatom v0.2.9</span>
 </a>
 
     <div class="fd-nav-actions">
@@ -468,7 +468,7 @@ window.runMermaid = runMermaid;</script>
 
 <aside id="fd-sidebar" aria-label="Documentation">
   <div class="fd-sidebar-header">
-    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">chatom v0.2.8</span>
+    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">chatom v0.2.9</span>
 </a>
       <button type="button" class="fd-icon-button fd-sidebar-collapse" aria-label="Collapse sidebar" title="Collapse sidebar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
     </div>
@@ -697,6 +697,11 @@ window.runMermaid = runMermaid;</script>
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"ZULIP_CAPABILITIES"</span><span class="p">,</span> <span class="s2">"ZulipBackend"</span><span class="p">)</span>
 
 
+<span class="c1"># @**Name**, @**Name|id**, and the silent @_**Name** forms of a user mention.</span>
+<span class="n">_ZULIP_MENTION</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"@_?\*\*(?P&lt;name&gt;[^*|]+?)(?:\|(?P&lt;id&gt;\d+))?\*\*"</span><span class="p">)</span>
+<span class="n">_ZULIP_WILDCARDS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"all"</span><span class="p">,</span> <span class="s2">"everyone"</span><span class="p">,</span> <span class="s2">"stream"</span><span class="p">,</span> <span class="s2">"channel"</span><span class="p">,</span> <span class="s2">"topic"</span><span class="p">}</span>
+
+
 <div class="viewcode-block" id="ZulipBackend">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.zulip.backend.ZulipBackend">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">ZulipBackend</span><span class="p">(</span><span class="n">BackendBase</span><span class="p">):</span>
@@ -878,6 +883,18 @@ window.runMermaid = runMermaid;</script>
         <span class="n">channel_type</span> <span class="o">=</span> <span class="n">ChannelType</span><span class="o">.</span><span class="n">DIRECT</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">users</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="n">ChannelType</span><span class="o">.</span><span class="n">GROUP</span>
         <span class="k">return</span> <span class="n">ZulipChannel</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">channel_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">name</span> <span class="k">for</span> <span class="n">user</span> <span class="ow">in</span> <span class="n">users</span><span class="p">),</span> <span class="n">channel_type</span><span class="o">=</span><span class="n">channel_type</span><span class="p">,</span> <span class="n">users</span><span class="o">=</span><span class="n">users</span><span class="p">)</span>
 
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_resolve_named_mentions</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">ZulipMessage</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Look up @**Name** mentions that the user cache could not resolve."""</span>
+        <span class="n">known</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">mention_texts</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+        <span class="k">for</span> <span class="n">match</span> <span class="ow">in</span> <span class="n">_ZULIP_MENTION</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">match</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="ow">or</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="ow">in</span> <span class="n">known</span> <span class="ow">or</span> <span class="n">match</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]</span><span class="o">.</span><span class="n">casefold</span><span class="p">()</span> <span class="ow">in</span> <span class="n">_ZULIP_WILDCARDS</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">user</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">fetch_user</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">match</span><span class="p">[</span><span class="s2">"name"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">user</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">user</span><span class="o">.</span><span class="n">id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">message</span><span class="o">.</span><span class="n">mention_texts</span><span class="p">:</span>
+                <span class="n">message</span><span class="o">.</span><span class="n">mention_texts</span><span class="p">[</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+                <span class="n">message</span><span class="o">.</span><span class="n">mentions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
+                <span class="n">known</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_message_from_api</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ZulipMessage</span><span class="p">:</span>
         <span class="n">message_type</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">,</span> <span class="s2">"stream"</span><span class="p">)</span>
         <span class="n">author</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_user_from_api</span><span class="p">(</span>
@@ -919,11 +936,21 @@ window.runMermaid = runMermaid;</script>
         <span class="n">flags</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flags"</span><span class="p">,</span> <span class="p">[])</span> <span class="ow">or</span> <span class="p">[]</span>
         <span class="c1"># Zulip flags belong to the user making the request, which here is</span>
         <span class="c1"># always the bot, so "mentioned" means the bot itself was mentioned.</span>
-        <span class="n">mentions</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_bot_user</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"mentioned"</span> <span class="ow">in</span> <span class="n">flags</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot_user</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="n">mentions</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">User</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_bot_user</span><span class="p">]</span> <span class="k">if</span> <span class="s2">"mentioned"</span> <span class="ow">in</span> <span class="n">flags</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot_user</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="n">mention_texts</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">match</span> <span class="ow">in</span> <span class="n">_ZULIP_MENTION</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">content</span><span class="p">):</span>
+            <span class="n">user</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">get_by_id</span><span class="p">(</span><span class="n">match</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span> <span class="k">if</span> <span class="n">match</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">else</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">lookup</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">match</span><span class="p">[</span><span class="s2">"name"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">match</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="ow">and</span> <span class="n">user</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">user</span> <span class="o">=</span> <span class="n">ZulipUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">match</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">name</span><span class="o">=</span><span class="n">match</span><span class="p">[</span><span class="s2">"name"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">user</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">user</span><span class="o">.</span><span class="n">id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">mention_texts</span><span class="p">:</span>
+                <span class="n">mention_texts</span><span class="p">[</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+                <span class="k">if</span> <span class="nb">all</span><span class="p">(</span><span class="n">known</span><span class="o">.</span><span class="n">id</span> <span class="o">!=</span> <span class="n">user</span><span class="o">.</span><span class="n">id</span> <span class="k">for</span> <span class="n">known</span> <span class="ow">in</span> <span class="n">mentions</span><span class="p">):</span>
+                    <span class="n">mentions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">ZulipMessage</span><span class="p">(</span>
             <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)),</span>
             <span class="n">content</span><span class="o">=</span><span class="n">content</span><span class="p">,</span>
             <span class="n">formatted_content</span><span class="o">=</span><span class="n">content</span> <span class="k">if</span> <span class="n">is_html</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span>
+            <span class="n">mention_texts</span><span class="o">=</span><span class="n">mention_texts</span><span class="p">,</span>
             <span class="n">author</span><span class="o">=</span><span class="n">author</span><span class="p">,</span>
             <span class="n">channel</span><span class="o">=</span><span class="n">channel</span><span class="p">,</span>
             <span class="n">thread</span><span class="o">=</span><span class="n">thread</span><span class="p">,</span>
@@ -1236,6 +1263,7 @@ window.runMermaid = runMermaid;</script>
                         <span class="k">continue</span>
                     <span class="c1"># A message event carries the bot's flags beside the message, not in it.</span>
                     <span class="n">message</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_message_from_api</span><span class="p">({</span><span class="o">**</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"message"</span><span class="p">,</span> <span class="p">{}),</span> <span class="s2">"flags"</span><span class="p">:</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"flags"</span><span class="p">,</span> <span class="p">[])})</span>
+                    <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_named_mentions</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
                     <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="n">message</span><span class="o">.</span><span class="n">channel_id</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
                         <span class="k">continue</span>
                     <span class="k">if</span> <span class="n">skip_own</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot_user_id</span> <span class="ow">and</span> <span class="n">message</span><span class="o">.</span><span class="n">author_id</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot_user_id</span><span class="p">:</span>

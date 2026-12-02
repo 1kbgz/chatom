@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>chatom.telegram.message &#8212; chatom v0.2.8</title>
+    <title>chatom.telegram.message &#8212; chatom v0.2.9</title>
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../../_static/fuma.css?v=ca04d621" />
     <link rel="stylesheet" type="text/css" href="../../../_static/fuma-code.css?v=a950e949" />
@@ -15,7 +15,7 @@
     <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=6a604523" />
     <link rel="stylesheet" type="text/css" href="../../../_static/fonts/fuma-fonts.css?v=c2892c73" />
     <link rel="stylesheet" type="text/css" href="../../../_static/styles/custom.css?v=88c24c6a" />
-    <script src="../../../_static/documentation_options.js?v=b01fafc3"></script>
+    <script src="../../../_static/documentation_options.js?v=14672bda"></script>
     <script src="../../../_static/doctools.js?v=9bcbadda"></script>
     <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -453,7 +453,7 @@ window.runMermaid = runMermaid;</script>
   <div class="fd-subnav-inner">
     <button type="button" class="fd-icon-button fd-sidebar-toggle" aria-controls="fd-sidebar" aria-expanded="false" aria-label="Toggle navigation" title="Toggle navigation">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
-    </button><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">chatom v0.2.8</span>
+    </button><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">chatom v0.2.9</span>
 </a>
 
     <div class="fd-nav-actions">
@@ -468,7 +468,7 @@ window.runMermaid = runMermaid;</script>
 
 <aside id="fd-sidebar" aria-label="Documentation">
   <div class="fd-sidebar-header">
-    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">chatom v0.2.8</span>
+    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">chatom v0.2.9</span>
 </a>
       <button type="button" class="fd-icon-button fd-sidebar-collapse" aria-label="Collapse sidebar" title="Collapse sidebar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
     </div>
@@ -665,17 +665,24 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">This module provides the Telegram-specific Message class.</span>
 <span class="sd">"""</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">chatom.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">Attachment</span><span class="p">,</span> <span class="n">AttachmentType</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">Image</span><span class="p">,</span> <span class="n">Message</span><span class="p">,</span> <span class="n">User</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">chatom.telegram.channel</span><span class="w"> </span><span class="kn">import</span> <span class="n">TelegramChannel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chatom.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">Attachment</span><span class="p">,</span> <span class="n">AttachmentType</span><span class="p">,</span> <span class="n">ChannelType</span><span class="p">,</span> <span class="n">Field</span><span class="p">,</span> <span class="n">Image</span><span class="p">,</span> <span class="n">Message</span><span class="p">,</span> <span class="n">User</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chatom.telegram.channel</span><span class="w"> </span><span class="kn">import</span> <span class="n">CHANNEL_TYPES</span><span class="p">,</span> <span class="n">TelegramChannel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chatom.telegram.user</span><span class="w"> </span><span class="kn">import</span> <span class="n">TelegramUser</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chatom.format</span><span class="w"> </span><span class="kn">import</span> <span class="n">FormattedMessage</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"TelegramMessage"</span><span class="p">,)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_entity_text</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">offset</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">length</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the text an entity covers. Telegram counts offsets in UTF-16 code units."""</span>
+    <span class="n">encoded</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-16-le"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">encoded</span><span class="p">[</span><span class="n">offset</span> <span class="o">*</span> <span class="mi">2</span> <span class="p">:</span> <span class="p">(</span><span class="n">offset</span> <span class="o">+</span> <span class="n">length</span><span class="p">)</span> <span class="o">*</span> <span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-16-le"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_telegram_attachments</span><span class="p">(</span><span class="n">msg</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Attachment</span><span class="p">]:</span>
@@ -900,6 +907,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">TelegramChannel</span><span class="p">(</span>
                 <span class="nb">id</span><span class="o">=</span><span class="n">chat_id</span><span class="p">,</span>
                 <span class="n">name</span><span class="o">=</span><span class="n">chat_data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"title"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="n">chat_data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"first_name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                <span class="n">channel_type</span><span class="o">=</span><span class="n">CHANNEL_TYPES</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">chat_data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">ChannelType</span><span class="o">.</span><span class="n">UNKNOWN</span><span class="p">),</span>
             <span class="p">)</span>
             <span class="k">if</span> <span class="n">chat_data</span>
             <span class="k">else</span> <span class="kc">None</span>
@@ -909,22 +917,20 @@ window.runMermaid = runMermaid;</script>
         <span class="n">date</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"date"</span><span class="p">)</span>
         <span class="n">created_at</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">fromtimestamp</span><span class="p">(</span><span class="n">date</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">UTC</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">date</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span> <span class="k">else</span> <span class="kc">None</span>
 
+        <span class="n">content</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"caption"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
         <span class="c1"># Extract mention entities</span>
         <span class="n">mention_users</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">User</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">mention_texts</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="k">for</span> <span class="n">entity</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"entities"</span><span class="p">,</span> <span class="p">[]):</span>
             <span class="k">if</span> <span class="n">entity</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"text_mention"</span> <span class="ow">and</span> <span class="n">entity</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user"</span><span class="p">):</span>
                 <span class="n">u</span> <span class="o">=</span> <span class="n">entity</span><span class="p">[</span><span class="s2">"user"</span><span class="p">]</span>
-                <span class="n">mention_users</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-                    <span class="n">TelegramUser</span><span class="p">(</span>
-                        <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">u</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)),</span>
-                        <span class="n">name</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"first_name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
-                        <span class="n">handle</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
-                    <span class="p">)</span>
-                <span class="p">)</span>
+                <span class="n">user</span> <span class="o">=</span> <span class="n">TelegramUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">u</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)),</span> <span class="n">name</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"first_name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">handle</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+                <span class="n">mention_users</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
+                <span class="n">mention_texts</span><span class="p">[</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">_entity_text</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="n">entity</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"offset"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">entity</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"length"</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
 
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span>
             <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">msg_id</span><span class="p">),</span>
-            <span class="n">content</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"text"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"caption"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+            <span class="n">content</span><span class="o">=</span><span class="n">content</span><span class="p">,</span>
             <span class="n">message_id</span><span class="o">=</span><span class="n">msg_id</span><span class="p">,</span>
             <span class="n">chat_id</span><span class="o">=</span><span class="n">chat_id</span><span class="p">,</span>
             <span class="n">channel</span><span class="o">=</span><span class="n">channel</span><span class="p">,</span>
@@ -937,6 +943,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">entities</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"entities"</span><span class="p">,</span> <span class="p">[]),</span>
             <span class="n">has_protected_content</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"has_protected_content"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
             <span class="n">mentions</span><span class="o">=</span><span class="n">mention_users</span><span class="p">,</span>
+            <span class="n">mention_texts</span><span class="o">=</span><span class="n">mention_texts</span><span class="p">,</span>
             <span class="n">raw</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
             <span class="n">backend</span><span class="o">=</span><span class="s2">"telegram"</span><span class="p">,</span>
         <span class="p">)</span></div>
@@ -958,16 +965,19 @@ window.runMermaid = runMermaid;</script>
         <span class="n">author</span> <span class="o">=</span> <span class="n">TelegramUser</span><span class="o">.</span><span class="n">from_telegram_user</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">from_user</span><span class="p">)</span> <span class="k">if</span> <span class="n">msg</span><span class="o">.</span><span class="n">from_user</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="n">channel</span> <span class="o">=</span> <span class="n">TelegramChannel</span><span class="o">.</span><span class="n">from_telegram_chat</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">chat</span><span class="p">)</span> <span class="k">if</span> <span class="n">msg</span><span class="o">.</span><span class="n">chat</span> <span class="k">else</span> <span class="kc">None</span>
 
+        <span class="n">content</span> <span class="o">=</span> <span class="n">msg</span><span class="o">.</span><span class="n">text</span> <span class="ow">or</span> <span class="n">msg</span><span class="o">.</span><span class="n">caption</span> <span class="ow">or</span> <span class="s2">""</span>
         <span class="c1"># Extract mention entities</span>
         <span class="n">mention_users</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">User</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">if</span> <span class="n">msg</span><span class="o">.</span><span class="n">entities</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">entity</span> <span class="ow">in</span> <span class="n">msg</span><span class="o">.</span><span class="n">entities</span><span class="p">:</span>
-                <span class="k">if</span> <span class="n">entity</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"text_mention"</span> <span class="ow">and</span> <span class="n">entity</span><span class="o">.</span><span class="n">user</span><span class="p">:</span>
-                    <span class="n">mention_users</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">TelegramUser</span><span class="o">.</span><span class="n">from_telegram_user</span><span class="p">(</span><span class="n">entity</span><span class="o">.</span><span class="n">user</span><span class="p">))</span>
+        <span class="n">mention_texts</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">entity</span> <span class="ow">in</span> <span class="n">msg</span><span class="o">.</span><span class="n">entities</span> <span class="ow">or</span> <span class="p">():</span>
+            <span class="k">if</span> <span class="n">entity</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"text_mention"</span> <span class="ow">and</span> <span class="n">entity</span><span class="o">.</span><span class="n">user</span><span class="p">:</span>
+                <span class="n">user</span> <span class="o">=</span> <span class="n">TelegramUser</span><span class="o">.</span><span class="n">from_telegram_user</span><span class="p">(</span><span class="n">entity</span><span class="o">.</span><span class="n">user</span><span class="p">)</span>
+                <span class="n">mention_users</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
+                <span class="n">mention_texts</span><span class="p">[</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">_entity_text</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="n">entity</span><span class="o">.</span><span class="n">offset</span><span class="p">,</span> <span class="n">entity</span><span class="o">.</span><span class="n">length</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span>
             <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">message_id</span><span class="p">),</span>
-            <span class="n">content</span><span class="o">=</span><span class="n">msg</span><span class="o">.</span><span class="n">text</span> <span class="ow">or</span> <span class="n">msg</span><span class="o">.</span><span class="n">caption</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+            <span class="n">content</span><span class="o">=</span><span class="n">content</span><span class="p">,</span>
             <span class="n">message_id</span><span class="o">=</span><span class="n">msg</span><span class="o">.</span><span class="n">message_id</span><span class="p">,</span>
             <span class="n">chat_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="k">if</span> <span class="n">msg</span><span class="o">.</span><span class="n">chat</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span>
             <span class="n">channel</span><span class="o">=</span><span class="n">channel</span><span class="p">,</span>
@@ -980,9 +990,29 @@ window.runMermaid = runMermaid;</script>
             <span class="n">entities</span><span class="o">=</span><span class="p">[{</span><span class="s2">"type"</span><span class="p">:</span> <span class="n">e</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="s2">"offset"</span><span class="p">:</span> <span class="n">e</span><span class="o">.</span><span class="n">offset</span><span class="p">,</span> <span class="s2">"length"</span><span class="p">:</span> <span class="n">e</span><span class="o">.</span><span class="n">length</span><span class="p">}</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">entities</span> <span class="ow">or</span> <span class="p">[])],</span>
             <span class="n">has_protected_content</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"has_protected_content"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">or</span> <span class="kc">False</span><span class="p">,</span>
             <span class="n">mentions</span><span class="o">=</span><span class="n">mention_users</span><span class="p">,</span>
+            <span class="n">mention_texts</span><span class="o">=</span><span class="n">mention_texts</span><span class="p">,</span>
             <span class="n">attachments</span><span class="o">=</span><span class="n">_telegram_attachments</span><span class="p">(</span><span class="n">msg</span><span class="p">),</span>
             <span class="n">backend</span><span class="o">=</span><span class="s2">"telegram"</span><span class="p">,</span>
         <span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="TelegramMessage.resolve_username_mentions">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.telegram.message.TelegramMessage.resolve_username_mentions">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">resolve_username_mentions</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lookup</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="n">User</span> <span class="o">|</span> <span class="kc">None</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Add the @username mentions that ``lookup`` can resolve.</span>
+
+<span class="sd">        Telegram reports an @username mention as text without a user ID, and</span>
+<span class="sd">        the Bot API cannot look up a user by username, so ``lookup`` is given</span>
+<span class="sd">        the username without its @ and returns a known user or None.</span>
+<span class="sd">        """</span>
+        <span class="k">for</span> <span class="n">entity</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">entities</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">entity</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"mention"</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">text</span> <span class="o">=</span> <span class="n">_entity_text</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">content</span><span class="p">,</span> <span class="n">entity</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"offset"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">entity</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"length"</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+            <span class="n">user</span> <span class="o">=</span> <span class="n">lookup</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"@"</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">user</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">user</span><span class="o">.</span><span class="n">id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">mention_texts</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">mentions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">mention_texts</span><span class="p">[</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">text</span></div>
 
 
 <div class="viewcode-block" id="TelegramMessage.mentions_user">

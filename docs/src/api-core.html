@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Core API &#8212; chatom v0.2.8</title>
+    <title>Core API &#8212; chatom v0.2.9</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../_static/fuma.css?v=ca04d621" />
     <link rel="stylesheet" type="text/css" href="../../_static/fuma-code.css?v=a950e949" />
@@ -16,7 +16,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
     <link rel="stylesheet" type="text/css" href="../../_static/fonts/fuma-fonts.css?v=c2892c73" />
     <link rel="stylesheet" type="text/css" href="../../_static/styles/custom.css?v=88c24c6a" />
-    <script src="../../_static/documentation_options.js?v=b01fafc3"></script>
+    <script src="../../_static/documentation_options.js?v=14672bda"></script>
     <script src="../../_static/doctools.js?v=9bcbadda"></script>
     <script src="../../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -49,7 +49,7 @@
   <div class="fd-subnav-inner">
     <button type="button" class="fd-icon-button fd-sidebar-toggle" aria-controls="fd-sidebar" aria-expanded="false" aria-label="Toggle navigation" title="Toggle navigation">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
-    </button><a class="fd-brand" href="../../index.html"><span class="fd-brand-name">chatom v0.2.8</span>
+    </button><a class="fd-brand" href="../../index.html"><span class="fd-brand-name">chatom v0.2.9</span>
 </a>
 
     <div class="fd-nav-actions">
@@ -64,7 +64,7 @@
 
 <aside id="fd-sidebar" aria-label="Documentation">
   <div class="fd-sidebar-header">
-    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="../../index.html"><span class="fd-brand-name">chatom v0.2.8</span>
+    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="../../index.html"><span class="fd-brand-name">chatom v0.2.9</span>
 </a>
       <button type="button" class="fd-icon-button fd-sidebar-collapse" aria-label="Collapse sidebar" title="Collapse sidebar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
     </div>
@@ -642,6 +642,9 @@
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#id33">Message.mentions</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.base.message.Message.mention_texts">Message.mention_texts</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#id34">Message.attachments</a>
@@ -3358,6 +3361,12 @@ This maps to different concepts on different platforms:
 <dt class="sig sig-object py" id="id33">
 <em class="property"><span class="pre">field</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">mentions</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chatom.base.user.User" title="chatom.base.user.User"><span class="pre">User</span></a><span class="p"><span class="pre">]</span></span></em><em class="property"> <span class="pre">[Optional]</span></em><a class="headerlink" href="#id33" title="Link to this definition">¶</a></dt>
 <dd><p>Users mentioned in the message.</p>
+</dd></dl>
+
+<dl class="py attribute pydantic_field">
+<dt class="sig sig-object py" id="chatom.base.message.Message.mention_texts">
+<em class="property"><span class="pre">field</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">mention_texts</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></em><em class="property"> <span class="pre">[Optional]</span></em><a class="headerlink" href="#chatom.base.message.Message.mention_texts" title="Link to this definition">¶</a></dt>
+<dd><p>For each mentioned user ID, the text in content that mentions them, such as ‘&lt;&#64;U123&gt;’, <a class="reference external" href="mailto:'&#37;&#52;&#48;**Alice">‘<span>&#64;</span>**Alice</a> Smith**’, or a display name, so a consumer can find or remove the mention.</p>
 </dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -9693,6 +9702,9 @@ to dynamically wrap any async method on the backend.</p>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#id33">Message.mentions</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.base.message.Message.mention_texts">Message.mention_texts</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#id34">Message.attachments</a>
