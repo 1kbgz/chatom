@@ -82,6 +82,20 @@ def _discord_attachments(msg: Any) -> list[Attachment]:
     return attachments
 
 
+def _mention_users(msg: Any) -> list[User]:
+    """Return the users a discord.py message mentions."""
+    return [
+        DiscordUser(
+            id=str(u.id),
+            name=u.name,
+            handle=str(u),
+            is_bot=u.bot if hasattr(u, "bot") else False,
+            discriminator=u.discriminator if hasattr(u, "discriminator") else "0",
+        )
+        for u in msg.mentions
+    ]
+
+
 # Try to import discord.py
 try:
     _discord = importlib.import_module("discord")
@@ -502,6 +516,7 @@ class DiscordBackend(BackendBase):
 
             messages: list[Message] = []
             async for msg in discord_channel.history(**kwargs):
+                mention_users = _mention_users(msg)
                 message = DiscordMessage(
                     id=str(msg.id),
                     content=msg.content,
@@ -509,6 +524,8 @@ class DiscordBackend(BackendBase):
                     author=DiscordUser(id=str(msg.author.id)),
                     channel=DiscordChannel(id=str(msg.channel.id)),
                     guild=Organization(id=str(msg.guild.id)) if msg.guild else None,
+                    mentions=mention_users,
+                    mention_texts=mention_texts_in(msg.content, mention_users),
                     is_edited=msg.edited_at is not None,
                     attachments=_discord_attachments(msg),
                 )
@@ -1586,17 +1603,7 @@ class DiscordBackend(BackendBase):
 
                 _log.debug("stream_messages on_message: Creating DiscordMessage and queueing...")
 
-                # Create DiscordUser objects for mentions
-                mention_users: list[User] = [
-                    DiscordUser(
-                        id=str(u.id),
-                        name=u.name,
-                        handle=str(u),
-                        is_bot=u.bot if hasattr(u, "bot") else False,
-                        discriminator=u.discriminator if hasattr(u, "discriminator") else "0",
-                    )
-                    for u in msg.mentions
-                ]
+                mention_users = _mention_users(msg)
 
                 # Create DiscordMessage
                 channel = _discord_channel_from_api(msg.channel, msg.guild)

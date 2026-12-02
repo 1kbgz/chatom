@@ -1,6 +1,8 @@
 """Tests for Message.mention_texts: the text in content that mentions each user."""
 
-from unittest.mock import patch
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -20,6 +22,35 @@ def test_discord_mention_texts():
         {"id": "9", "content": "thanks <@5>", "author": {"id": "4", "username": "a"}, "mentions": [{"id": "5", "username": "b"}]}
     )
     assert message.mention_texts == {"5": "<@5>"}
+
+
+@pytest.mark.asyncio
+async def test_discord_history_includes_mentions():
+    pytest.importorskip("discord")
+    from chatom.discord import DiscordBackend, DiscordConfig
+
+    backend = DiscordBackend(config=DiscordConfig(token="x"))
+    tim = SimpleNamespace(id=7, name="tim", bot=False, discriminator="0", __str__=lambda self: "tim")
+    native_message = SimpleNamespace(
+        id=1,
+        content="hi <@7>",
+        created_at=datetime.now(UTC),
+        author=SimpleNamespace(id=2),
+        channel=SimpleNamespace(id=3),
+        guild=None,
+        edited_at=None,
+        mentions=[tim],
+        attachments=[],
+    )
+
+    async def history(**_):
+        yield native_message
+
+    backend._client = MagicMock()
+    backend._client.fetch_channel = AsyncMock(return_value=SimpleNamespace(history=history))
+    [message] = await backend.fetch_messages("3", limit=1)
+    assert [user.id for user in message.mentions] == ["7"]
+    assert message.mention_texts == {"7": "<@7>"}
 
 
 class TestTelegram:

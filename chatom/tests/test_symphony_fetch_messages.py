@@ -68,6 +68,15 @@ class TestMessageAuthors:
         assert converted.author.display_name == "Taylor Example"
         assert converted.author.handle == "texample"
 
+    def test_history_keeps_data_and_mentions(self):
+        message = _make_v4_message("message-1", 1000)
+        message.data = '{"0": {"type": "com.symphony.user.mention", "id": [{"type": "com.symphony.user.userId", "value": 349}]}}'
+
+        converted = SymphonyBackend()._convert_messages([message], "stream-1")[0]
+
+        assert converted.data == message.data
+        assert [user.id for user in converted.mentions] == ["349"]
+
 
 @pytest.fixture
 def backend():

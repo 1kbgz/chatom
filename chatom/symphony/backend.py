@@ -751,6 +751,7 @@ class SymphonyBackend(BackendBase):
         """Convert raw V4Message objects to SymphonyMessage instances."""
         messages: list[Message] = []
         for msg in messages_data:
+            data = getattr(msg, "data", None)
             author = None
             if msg.user:
                 display_name = getattr(msg.user, "display_name", None) or ""
@@ -768,6 +769,10 @@ class SymphonyBackend(BackendBase):
                     created_at=datetime.fromtimestamp(msg.timestamp / 1000, tz=UTC),
                     author=author,
                     channel=SymphonyChannel(id=channel_id),
+                    data=data,
+                    mentions=[
+                        self.users.get_by_id(str(uid)) or SymphonyUser(id=str(uid)) for uid in SymphonyMessage.extract_mentions_from_data(data)
+                    ],
                     attachments=_symphony_attachments(getattr(msg, "attachments", None), channel_id, msg.message_id),
                 )
             )
