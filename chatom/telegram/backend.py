@@ -789,7 +789,13 @@ class TelegramBackend(BackendBase):
                     if channel_id and str(msg.chat.id) != channel_id:
                         continue
 
-                    yield TelegramMessage.from_telegram_message(msg)
+                    message = TelegramMessage.from_telegram_message(msg)
+                    # The Bot API cannot look up users by username, so remember the
+                    # authors seen and resolve @username mentions against them.
+                    if message.author is not None:
+                        self.users.add(message.author)
+                    message.resolve_username_mentions(lambda handle: self.users.get_by_handle(handle))
+                    yield message
 
             except asyncio.CancelledError:
                 break

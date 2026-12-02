@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from logging import getLogger
 from typing import Any, ClassVar
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from pydantic import Field, PrivateAttr
 
@@ -38,6 +38,8 @@ _log = getLogger(__name__)
 
 # A user link in formatted_body, which is how clients mention someone.
 _MATRIX_TO_USER = re.compile(r'https://matrix\.to/#/(@[^"<]+)')
+# A mention "pill": a link to a user's matrix.to page whose text is what the body shows.
+_MATRIX_PILL = re.compile(r'<a href="https://matrix\.to/#/(@[^"<?]+)[^"]*">(.*?)</a>', re.DOTALL)
 
 # An HTML tag or character reference, which marks content as HTML rather than plain text.
 _HTML_MARKUP = re.compile(r"</?[A-Za-z][^>]*>|&(?:#\d+|#x[0-9A-Fa-f]+|[A-Za-z]+);")
@@ -272,11 +274,15 @@ class MatrixBackend(BackendBase):
         # older ones only link the user with a matrix.to URL in formatted_body.
         mentioned = (shown.get("m.mentions") or {}).get("user_ids") or _MATRIX_TO_USER.findall(shown.get("formatted_body", ""))
         mentions = [MatrixUser(id=user_id, name=user_id, handle=user_id) for user_id in dict.fromkeys(mentioned)]
+        mention_texts: dict[str, str] = {}
+        for user_id, text in _MATRIX_PILL.findall(shown.get("formatted_body", "")):
+            mention_texts.setdefault(unquote(user_id), html.unescape(re.sub(r"<[^>]+>", "", text)))
 
         return MatrixMessage(
             id=event_id,
             content=body,
             formatted_content=shown.get("formatted_body", ""),
+            mention_texts={user.id: mention_texts[user.id] for user in mentions if mention_texts.get(user.id)},
             author=MatrixUser(id=sender, name=sender, handle=sender) if sender else None,
             mentions=mentions,
             channel=MatrixChannel(id=room_id, name=room_id),

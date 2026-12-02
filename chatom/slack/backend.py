@@ -1285,9 +1285,11 @@ class SlackBackend(BackendBase):
 
                         # Parse user mentions from text (<@U12345678> format) and resolve
                         mention_users = []
+                        mention_texts: dict[str, str] = {}
                         mention_pattern = re.compile(r"<@([UW][A-Z0-9]+)(?:\|[^>]+)?>")
                         for match in mention_pattern.finditer(text):
                             mention_user_id = match.group(1)
+                            mention_texts.setdefault(mention_user_id, match.group(0))
                             try:
                                 mention_user = await backend_ref._fetch_user_by_id(mention_user_id)
                                 if mention_user:
@@ -1310,6 +1312,7 @@ class SlackBackend(BackendBase):
                             thread=Thread(id=thread_ts) if thread_ts else None,
                             created_at=datetime.fromtimestamp(float(ts)) if ts else datetime.now(),  # noqa: DTZ005, DTZ006
                             mentions=list(mention_users),  # Resolved mention users
+                            mention_texts=mention_texts,
                             files=event.get("files", []) or [],
                             attachments=_slack_attachments(event.get("files", []) or []),
                             metadata={

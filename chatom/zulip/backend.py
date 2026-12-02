@@ -35,6 +35,11 @@ from .user import ZulipUser
 __all__ = ("ZULIP_CAPABILITIES", "ZulipBackend")
 
 
+# @**Name**, @**Name|id**, and the silent @_**Name** forms of a user mention.
+_ZULIP_MENTION = re.compile(r"@_?\*\*(?P<name>[^*|]+?)(?:\|(?P<id>\d+))?\*\*")
+_ZULIP_WILDCARDS = {"all", "everyone", "stream", "channel", "topic"}
+
+
 class ZulipBackend(BackendBase):
     """Backend using Zulip's official synchronous Python client."""
 
@@ -202,6 +207,18 @@ class ZulipBackend(BackendBase):
         channel_type = ChannelType.DIRECT if len(users) == 1 else ChannelType.GROUP
         return ZulipChannel(id=channel_id, name=", ".join(user.name for user in users), channel_type=channel_type, users=users)
 
+    async def _resolve_named_mentions(self, message: ZulipMessage) -> None:
+        """Look up @**Name** mentions that the user cache could not resolve."""
+        known = set(message.mention_texts.values())
+        for match in _ZULIP_MENTION.finditer(message.content):
+            if match["id"] or match.group(0) in known or match["name"].casefold() in _ZULIP_WILDCARDS:
+                continue
+            user = await self.fetch_user(name=match["name"])
+            if user is not None and user.id not in message.mention_texts:
+                message.mention_texts[user.id] = match.group(0)
+                message.mentions.append(user)
+                known.add(match.group(0))
+
     def _message_from_api(self, data: dict) -> ZulipMessage:
         message_type = data.get("type", "stream")
         author = self._user_from_api(
@@ -243,11 +260,21 @@ class ZulipBackend(BackendBase):
         flags = data.get("flags", []) or []
         # Zulip flags belong to the user making the request, which here is
         # always the bot, so "mentioned" means the bot itself was mentioned.
-        mentions = [self._bot_user] if "mentioned" in flags and self._bot_user is not None else []
+        mentions: list[User] = [self._bot_user] if "mentioned" in flags and self._bot_user is not None else []
+        mention_texts: dict[str, str] = {}
+        for match in _ZULIP_MENTION.finditer(content):
+            user = self.users.get_by_id(match["id"]) if match["id"] else self.users.lookup(name=match["name"])
+            if match["id"] and user is None:
+                user = ZulipUser(id=match["id"], name=match["name"])
+            if user is not None and user.id not in mention_texts:
+                mention_texts[user.id] = match.group(0)
+                if all(known.id != user.id for known in mentions):
+                    mentions.append(user)
         return ZulipMessage(
             id=str(data.get("id", "")),
             content=content,
             formatted_content=content if is_html else "",
+            mention_texts=mention_texts,
             author=author,
             channel=channel,
             thread=thread,
@@ -528,6 +555,7 @@ class ZulipBackend(BackendBase):
                         continue
                     # A message event carries the bot's flags beside the message, not in it.
                     message = self._message_from_api({**event.get("message", {}), "flags": event.get("flags", [])})
+                    await self._resolve_named_mentions(message)
                     if channel_id and message.channel_id != channel_id:
                         continue
                     if skip_own and self._bot_user_id and message.author_id == self._bot_user_id:
