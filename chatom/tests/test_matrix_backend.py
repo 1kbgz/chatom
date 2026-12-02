@@ -86,6 +86,14 @@ def test_formatted_message_mentions_become_matrix_links():
 
     assert 'href="https://matrix.to/#/@alice:example.org"' in content["formatted_body"]
     assert 'href="https://matrix.to/#/!room:example.org"' in content["formatted_body"]
+    assert content["m.mentions"] == {"user_ids": ["@alice:example.org"]}
+
+
+def test_html_body_fallback_keeps_line_and_paragraph_breaks():
+    content = MatrixBackend()._message_content("<div><p>one,<br/>two</p><ul><li>a</li><li>b</li></ul><p>&amp; three</p></div>")
+
+    assert content["body"] == "one,\ntwo\n\n- a\n- b\n\n& three"
+    assert "m.mentions" not in content
 
 
 @pytest.fixture
