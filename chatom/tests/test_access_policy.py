@@ -346,7 +346,7 @@ class TestSentContent:
     def test_markdown_and_mentions_render_for_the_backend(self, backend_name, expected):
         backend = _make_backend()
         backend.name = backend_name
-        backend.lookup_user = AsyncMock(return_value=None)
+        backend.lookup_user = AsyncMock(return_value=User(id="U2", name="Pat"))
         _run(_make_toolset(backend, AccessPolicy()).call("send_message", {"channel": {"id": "C123"}, "content": "**Thanks** <@U2>"}))
         assert backend.send_message.call_args.kwargs["content"] == expected
 
@@ -358,6 +358,33 @@ class TestSentContent:
         _run(toolset.call("send_message", {"channel": {"id": "C123"}, "content": "hi <@7>"}))
         assert backend.send_message.call_args.kwargs["content"] == 'hi <a href="tg://user?id=7">Tim</a>'
         backend.lookup_user.assert_not_called()
+
+    def test_an_unknown_user_id_is_an_error_and_nothing_is_sent(self):
+        backend = _make_backend()
+        backend.name = "slack"
+        backend.looks_up_any_user = True
+        backend.lookup_user = AsyncMock(side_effect=[None, ValueError("bad id")])
+        toolset = _make_toolset(backend, AccessPolicy())
+        for content in ("hi <@U9>", "hi <@not-an-id>"):
+            result = _run(toolset.call("send_message", {"channel": {"id": "C123"}, "content": content}))
+            assert result["error"] == "unknown_user"
+        backend.send_message.assert_not_called()
+
+    def test_backends_without_full_user_lookup_keep_the_id(self):
+        backend = _make_backend()
+        backend.name = "telegram"
+        backend.looks_up_any_user = False
+        backend.lookup_user = AsyncMock(return_value=None)
+        _run(_make_toolset(backend, AccessPolicy()).call("send_message", {"channel": {"id": "C123"}, "content": "hi <@42>"}))
+        assert backend.send_message.call_args.kwargs["content"] == 'hi <a href="tg://user?id=42">42</a>'
+
+    def test_a_matrix_id_written_without_its_at_sign(self):
+        backend = _make_backend()
+        backend.name = "matrix"
+        backend.looks_up_any_user = True
+        toolset = _make_toolset(backend, AccessPolicy(requesting_user=User(id="@tim:example.org", name="Tim")))
+        _run(toolset.call("send_message", {"channel": {"id": "!room:example.org"}, "content": "hi <@tim:example.org>"}))
+        assert "https://matrix.to/#/@tim:example.org" in backend.send_message.call_args.kwargs["content"]
 
 
 # ---------------------------------------------------------------------------

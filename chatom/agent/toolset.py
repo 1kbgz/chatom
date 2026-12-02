@@ -62,6 +62,10 @@ class ToolBudgetExceededError(Exception):
     """Raised when a tool call exceeds the per-run or per-tool call budget."""
 
 
+class UnknownUserError(Exception):
+    """Raised when message content mentions a user ID the backend cannot find."""
+
+
 @dataclass
 class AccessPolicy:
     """Configures what the agent is allowed to access on behalf of a user.
@@ -589,6 +593,8 @@ class BackendToolset(AbstractToolset[Any]):
         except AccessDeniedError as e:
             logger.warning("Access denied for tool '%s': %s", name, e)
             return {"error": "access_denied", "message": str(e)}
+        except UnknownUserError as e:
+            return {"error": "unknown_user", "message": str(e)}
         return _serialize_result(result)
 
     async def call_tool(
@@ -927,14 +933,36 @@ class BackendToolset(AbstractToolset[Any]):
 
         backend = self._backend.name
         text = convert_format(_MENTION.sub(hold, content), Format.MARKDOWN, get_format_for_backend(backend)).strip()
-        requester = self._policy.requesting_user
         for index, user_id in enumerate(user_ids):
-            if requester is not None and requester.id == user_id and requester.name:
-                user = requester
-            else:
-                user = await self._backend.lookup_user(id=user_id) or User(id=user_id, name=user_id)
+            user = await self._mentioned_user(user_id)
             text = text.replace(f"\ue000{index}\ue000", mention_user_for_backend(user, backend))
         return text
+
+    async def _mentioned_user(self, user_id: str) -> User:
+        """Find the user a <@USER_ID> mention names.
+
+        Matrix IDs start with @, so <@alice:example.org> also tries
+        @alice:example.org. An ID no lookup finds is an error on backends that
+        can look up any user, so the agent can correct it instead of posting a
+        broken mention.
+        """
+        candidates = [user_id]
+        if ":" in user_id and not user_id.startswith("@"):
+            candidates.append(f"@{user_id}")
+        requester = self._policy.requesting_user
+        for candidate in candidates:
+            if requester is not None and requester.id == candidate and requester.name:
+                return requester
+            try:
+                user = await self._backend.lookup_user(id=candidate)
+            except Exception:  # noqa: BLE001
+                # Some backends raise on malformed IDs instead of returning None.
+                user = None
+            if user is not None:
+                return user
+        if self._backend.looks_up_any_user:
+            raise UnknownUserError(f"No user has ID '{user_id}'. Check the ID with lookup_user, then send the message again.")
+        return User(id=user_id, name=user_id)
 
     async def _call_send_message(self, args: dict[str, Any]) -> Any:
         channel = self._channel(args)

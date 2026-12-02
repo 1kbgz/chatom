@@ -76,6 +76,7 @@ class TelegramBackend(BackendBase):
     name: ClassVar[str] = "telegram"
     display_name: ClassVar[str] = "Telegram"
     format: ClassVar[Format] = Format.TELEGRAM_HTML
+    looks_up_any_user: ClassVar[bool] = False
 
     # Type classes for this backend (used by conversion module)
     user_class: ClassVar[type] = TelegramUser

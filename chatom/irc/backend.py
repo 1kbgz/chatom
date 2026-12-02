@@ -93,6 +93,7 @@ class IRCBackend(BackendBase):
     name: ClassVar[str] = "irc"
     display_name: ClassVar[str] = "IRC"
     format: ClassVar[Format] = Format.PLAINTEXT
+    looks_up_any_user: ClassVar[bool] = False
     user_class: ClassVar[type] = IRCUser
     channel_class: ClassVar[type] = IRCChannel
     presence_class: ClassVar[type] = IRCPresence
