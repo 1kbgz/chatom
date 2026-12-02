@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -14,10 +15,14 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets.abstract import AbstractToolset, ToolsetTool
 
 from chatom.backend import AttachmentDownloadLimitError, BackendBase
-from chatom.base import Channel, ChannelType, Message, User
+from chatom.base import Channel, ChannelType, Message, User, mention_user_for_backend
 from chatom.base.capabilities import Capability
+from chatom.format import Format, convert_format, get_format_for_backend
 
 logger = logging.getLogger(__name__)
+
+_MENTION = re.compile(r"<@!?([^<>\s]+)>")
+_CONTENT_DESCRIPTION = "Message content in Markdown. Write <@USER_ID> to mention a user."
 
 
 def resolve_history_bounds(
@@ -180,14 +185,14 @@ class SendMessageParams(PydanticBaseModel):
     """Parameters for sending a message."""
 
     channel: ChannelRef = Field(description="Channel to send the message to.")
-    content: str = Field(description="Message content to send.")
+    content: str = Field(description=_CONTENT_DESCRIPTION)
 
 
 class EditMessageParams(PydanticBaseModel):
     """Parameters for editing a message."""
 
     message_id: str = Field(description="ID of the message to edit.")
-    content: str = Field(description="New message content.")
+    content: str = Field(description=_CONTENT_DESCRIPTION)
     channel: ChannelRef = Field(description="Channel containing the message.")
 
 
@@ -359,7 +364,7 @@ _TOOL_DESCRIPTORS: list[dict[str, Any]] = [
     },
     {
         "name": "send_message",
-        "description": ("Send a new message to a chat channel. The content should be plain text; formatting is handled automatically."),
+        "description": ("Send a new message to a chat channel. The content is Markdown and is converted to the platform's format."),
         "params_model": SendMessageParams,
         "capability": None,
         "write": True,
@@ -690,8 +695,9 @@ class BackendToolset(AbstractToolset[Any]):
             if resolved in (ChannelType.DIRECT, ChannelType.GROUP):
                 raise AccessDeniedError("Reading direct messages is blocked by policy.")
 
-        # 5. Membership check
-        if policy.require_membership:
+        # 5. Membership check. The requester wrote the command in the invoking channel.
+        invoked_here = bool(policy.invoking_channel_id) and norm_id == normalize(policy.invoking_channel_id)
+        if policy.require_membership and not invoked_here:
             if not policy.requesting_user:
                 raise AccessDeniedError("Membership verification required but no requesting user context available.")
             is_member = await self._check_membership(channel)
@@ -707,6 +713,7 @@ class BackendToolset(AbstractToolset[Any]):
         """
         if channel.id:
             return channel
+        channel = channel.model_copy(update={"name": channel.name.removeprefix("#")})
         cache_key = channel.name or ""
         if cache_key and cache_key in self._channel_cache:
             return self._channel_cache[cache_key]
@@ -764,16 +771,14 @@ class BackendToolset(AbstractToolset[Any]):
 
         # Try to verify via backend
         try:
-            members = await self._backend.fetch_channel_members(channel)
-            user_id = policy.requesting_user.id
-            is_member = any(m.id == user_id for m in members)
+            is_member = await self._backend.is_channel_member(channel, policy.requesting_user)
             self._membership_cache[channel_id] = is_member
             return is_member
         except NotImplementedError:
             # Backend doesn't support membership listing.
             # Fail open only if we have no other way to verify — log a warning.
             logger.warning(
-                "Backend does not support fetch_channel_members; cannot verify membership for channel '%s'. Denying access.",
+                "Backend cannot check channel membership; cannot verify membership for channel '%s'. Denying access.",
                 channel_id,
             )
             self._membership_cache[channel_id] = False
@@ -912,15 +917,35 @@ class BackendToolset(AbstractToolset[Any]):
         user = self._user(args)
         return await self._backend.get_presence(user.id or user)
 
+    async def _render(self, content: str) -> str:
+        """Convert Markdown to the backend's format and each <@USER_ID> to a real mention."""
+        user_ids: list[str] = []
+
+        def hold(match: re.Match[str]) -> str:
+            user_ids.append(match.group(1))
+            return f"\ue000{len(user_ids) - 1}\ue000"
+
+        backend = self._backend.name
+        text = convert_format(_MENTION.sub(hold, content), Format.MARKDOWN, get_format_for_backend(backend)).strip()
+        requester = self._policy.requesting_user
+        for index, user_id in enumerate(user_ids):
+            if requester is not None and requester.id == user_id and requester.name:
+                user = requester
+            else:
+                user = await self._backend.lookup_user(id=user_id) or User(id=user_id, name=user_id)
+            text = text.replace(f"\ue000{index}\ue000", mention_user_for_backend(user, backend))
+        return text
+
     async def _call_send_message(self, args: dict[str, Any]) -> Any:
         channel = self._channel(args)
         channel = await self._resolve_channel_full(channel)
         await self._check_channel_access(channel)
+        content = await self._render(args["content"])
         sent = await self._backend.send_message(
             channel=channel,
-            content=args["content"],
+            content=content,
         )
-        self._notify_sent(sent, channel, args["content"])
+        self._notify_sent(sent, channel, content)
         return sent
 
     async def _call_edit_message(self, args: dict[str, Any]) -> Any:
@@ -929,7 +954,7 @@ class BackendToolset(AbstractToolset[Any]):
         await self._check_channel_access(channel)
         return await self._backend.edit_message(
             message=args["message_id"],
-            content=args["content"],
+            content=await self._render(args["content"]),
             channel=channel,
         )
 

@@ -286,6 +286,29 @@ class DiscordBackend(BackendBase):
             self._client = None
         self.connected = False
 
+    async def is_channel_member(self, channel: str | Channel, user: str | User) -> bool:
+        """Return whether a user can view a channel.
+
+        Fetches the one member and checks their view permission, so it does not
+        need the privileged server members intent.
+        """
+        if self._client is None:
+            raise RuntimeError("Not connected to Discord")
+        channel_id = int(await self._resolve_channel_id(channel))
+        user_id = int(user.id if isinstance(user, User) else user)
+        native = await self._client.fetch_channel(channel_id)
+        guild_id = getattr(getattr(native, "guild", None), "id", None)
+        if guild_id is None:
+            recipients = getattr(native, "recipients", None) or [getattr(native, "recipient", None)]
+            return any(recipient is not None and recipient.id == user_id for recipient in recipients)
+        guild = self._client.get_guild(guild_id) or await self._client.fetch_guild(guild_id)
+        native = guild.get_channel(channel_id) or await guild.fetch_channel(channel_id)
+        try:
+            member = await guild.fetch_member(user_id)
+        except discord.NotFound:
+            return False
+        return native.permissions_for(member).view_channel
+
     async def fetch_user(
         self,
         identifier: str | User | None = None,
@@ -1240,32 +1263,28 @@ class DiscordBackend(BackendBase):
             if isinstance(cached_channel, DiscordChannel) and cached_channel.name.lower() == name.lower():
                 return cached_channel
 
-        # Resolve guild ID
+        # Search the given or configured guild, else every guild the bot is in
         target_guild_id = guild_id or self.config.guild_id
-        if not target_guild_id:
-            return None
-
         try:
-            guild = await self._client.fetch_guild(int(target_guild_id))
-            if guild is None:
-                return None
-
-            # Fetch all channels from the guild
-            channels = await guild.fetch_channels()
-            for discord_channel in channels:
-                if hasattr(discord_channel, "name") and discord_channel.name.lower() == name.lower():
-                    channel = DiscordChannel(
-                        id=str(discord_channel.id),
-                        name=getattr(discord_channel, "name", ""),
-                        topic=getattr(discord_channel, "topic", "") or "",
-                        guild=Organization(id=str(guild.id)),
-                        position=getattr(discord_channel, "position", 0),
-                        nsfw=getattr(discord_channel, "nsfw", False),
-                        slowmode_delay=getattr(discord_channel, "slowmode_delay", 0),
-                        discord_type=_discord_channel_type_to_enum(discord_channel.type.value),
-                    )
-                    self.channels.add(channel)
-                    return channel
+            if target_guild_id:
+                guilds = [await self._client.fetch_guild(int(target_guild_id))]
+            else:
+                guilds = [guild async for guild in self._client.fetch_guilds()]
+            for guild in guilds:
+                for discord_channel in await guild.fetch_channels():
+                    if hasattr(discord_channel, "name") and discord_channel.name.lower() == name.lower():
+                        channel = DiscordChannel(
+                            id=str(discord_channel.id),
+                            name=getattr(discord_channel, "name", ""),
+                            topic=getattr(discord_channel, "topic", "") or "",
+                            guild=Organization(id=str(guild.id)),
+                            position=getattr(discord_channel, "position", 0),
+                            nsfw=getattr(discord_channel, "nsfw", False),
+                            slowmode_delay=getattr(discord_channel, "slowmode_delay", 0),
+                            discord_type=_discord_channel_type_to_enum(discord_channel.type.value),
+                        )
+                        self.channels.add(channel)
+                        return channel
         except (discord.NotFound, discord.HTTPException, ValueError):
             pass
 

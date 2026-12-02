@@ -700,6 +700,19 @@ class BackendBase(BaseModel):
         """
         return await self.fetch_channel_members(identifier, id=id, name=name)
 
+    async def is_channel_member(self, channel: str | Channel, user: str | User) -> bool:
+        """Return whether a user can see a channel.
+
+        The default checks :meth:`fetch_channel_members`. Backends that cannot
+        list members, or need a privileged permission to do so, override this
+        with a single-user check.
+
+        Raises:
+            NotImplementedError: If the backend cannot check membership.
+        """
+        user_id = user.id if isinstance(user, User) else user
+        return any(member.id == user_id for member in await self.fetch_channel_members(channel))
+
     async def resolve_message(self, message: Message) -> Message:
         """Resolve incomplete nested objects in a Message.
 

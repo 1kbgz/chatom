@@ -373,6 +373,33 @@ class SlackBackend(BackendBase):
 
         return None
 
+    async def fetch_channel_members(
+        self,
+        identifier: str | Channel | None = None,
+        *,
+        id: str | None = None,
+        name: str | None = None,
+    ) -> list[User]:
+        """Fetch members of a Slack conversation with conversations.members.
+
+        Needs the ``channels:read``, ``groups:read``, ``im:read`` or ``mpim:read``
+        scope for the conversation's type. Members not in the user cache are
+        returned with only their ID.
+        """
+        self._ensure_connected()
+        channel = await self.fetch_channel(identifier, id=id, name=name)
+        if channel is None:
+            return []
+        member_ids: list[str] = []
+        cursor = None
+        while True:
+            response = await self._async_client.conversations_members(channel=channel.id, limit=200, cursor=cursor)
+            member_ids.extend(response.get("members", []))
+            cursor = response.get("response_metadata", {}).get("next_cursor")
+            if not cursor:
+                break
+        return [self.users.get_by_id(member_id) or SlackUser(id=member_id, name="") for member_id in member_ids]
+
     async def _fetch_channel_by_id(self, channel_id: str) -> SlackChannel | None:
         """Fetch a channel by ID from the Slack API."""
         try:
