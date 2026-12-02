@@ -744,6 +744,20 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">attachments</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_mention_users</span><span class="p">(</span><span class="n">msg</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">User</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the users a discord.py message mentions."""</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">DiscordUser</span><span class="p">(</span>
+            <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">u</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+            <span class="n">name</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+            <span class="n">handle</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">u</span><span class="p">),</span>
+            <span class="n">is_bot</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">bot</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">u</span><span class="p">,</span> <span class="s2">"bot"</span><span class="p">)</span> <span class="k">else</span> <span class="kc">False</span><span class="p">,</span>
+            <span class="n">discriminator</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">discriminator</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">u</span><span class="p">,</span> <span class="s2">"discriminator"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"0"</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">msg</span><span class="o">.</span><span class="n">mentions</span>
+    <span class="p">]</span>
+
+
 <span class="c1"># Try to import discord.py</span>
 <span class="k">try</span><span class="p">:</span>
     <span class="n">_discord</span> <span class="o">=</span> <span class="n">importlib</span><span class="o">.</span><span class="n">import_module</span><span class="p">(</span><span class="s2">"discord"</span><span class="p">)</span>
@@ -959,6 +973,32 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">connected</span> <span class="o">=</span> <span class="kc">False</span></div>
 
 
+<div class="viewcode-block" id="DiscordBackend.is_channel_member">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.discord.backend.DiscordBackend.is_channel_member">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">is_channel_member</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">User</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return whether a user can view a channel.</span>
+
+<span class="sd">        Fetches the one member and checks their view permission, so it does not</span>
+<span class="sd">        need the privileged server members intent.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Not connected to Discord"</span><span class="p">)</span>
+        <span class="n">channel_id</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">))</span>
+        <span class="n">user_id</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">id</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user</span><span class="p">,</span> <span class="n">User</span><span class="p">)</span> <span class="k">else</span> <span class="n">user</span><span class="p">)</span>
+        <span class="n">native</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">fetch_channel</span><span class="p">(</span><span class="n">channel_id</span><span class="p">)</span>
+        <span class="n">guild_id</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">native</span><span class="p">,</span> <span class="s2">"guild"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">"id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">guild_id</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">recipients</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">native</span><span class="p">,</span> <span class="s2">"recipients"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="nb">getattr</span><span class="p">(</span><span class="n">native</span><span class="p">,</span> <span class="s2">"recipient"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)]</span>
+            <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">recipient</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">recipient</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">user_id</span> <span class="k">for</span> <span class="n">recipient</span> <span class="ow">in</span> <span class="n">recipients</span><span class="p">)</span>
+        <span class="n">guild</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">get_guild</span><span class="p">(</span><span class="n">guild_id</span><span class="p">)</span> <span class="ow">or</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">fetch_guild</span><span class="p">(</span><span class="n">guild_id</span><span class="p">)</span>
+        <span class="n">native</span> <span class="o">=</span> <span class="n">guild</span><span class="o">.</span><span class="n">get_channel</span><span class="p">(</span><span class="n">channel_id</span><span class="p">)</span> <span class="ow">or</span> <span class="k">await</span> <span class="n">guild</span><span class="o">.</span><span class="n">fetch_channel</span><span class="p">(</span><span class="n">channel_id</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">member</span> <span class="o">=</span> <span class="k">await</span> <span class="n">guild</span><span class="o">.</span><span class="n">fetch_member</span><span class="p">(</span><span class="n">user_id</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">discord</span><span class="o">.</span><span class="n">NotFound</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">return</span> <span class="n">native</span><span class="o">.</span><span class="n">permissions_for</span><span class="p">(</span><span class="n">member</span><span class="p">)</span><span class="o">.</span><span class="n">view_channel</span></div>
+
+
 <div class="viewcode-block" id="DiscordBackend.fetch_user">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.discord.backend.DiscordBackend.fetch_user">[docs]</a>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">fetch_user</span><span class="p">(</span>
@@ -1160,6 +1200,7 @@ window.runMermaid = runMermaid;</script>
 
             <span class="n">messages</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Message</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
             <span class="k">async</span> <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="n">discord_channel</span><span class="o">.</span><span class="n">history</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+                <span class="n">mention_users</span> <span class="o">=</span> <span class="n">_mention_users</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
                 <span class="n">message</span> <span class="o">=</span> <span class="n">DiscordMessage</span><span class="p">(</span>
                     <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
                     <span class="n">content</span><span class="o">=</span><span class="n">msg</span><span class="o">.</span><span class="n">content</span><span class="p">,</span>
@@ -1167,6 +1208,8 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">author</span><span class="o">=</span><span class="n">DiscordUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">author</span><span class="o">.</span><span class="n">id</span><span class="p">)),</span>
                     <span class="n">channel</span><span class="o">=</span><span class="n">DiscordChannel</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">channel</span><span class="o">.</span><span class="n">id</span><span class="p">)),</span>
                     <span class="n">guild</span><span class="o">=</span><span class="n">Organization</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">guild</span><span class="o">.</span><span class="n">id</span><span class="p">))</span> <span class="k">if</span> <span class="n">msg</span><span class="o">.</span><span class="n">guild</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                    <span class="n">mentions</span><span class="o">=</span><span class="n">mention_users</span><span class="p">,</span>
+                    <span class="n">mention_texts</span><span class="o">=</span><span class="n">mention_texts_in</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">content</span><span class="p">,</span> <span class="n">mention_users</span><span class="p">),</span>
                     <span class="n">is_edited</span><span class="o">=</span><span class="n">msg</span><span class="o">.</span><span class="n">edited_at</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">,</span>
                     <span class="n">attachments</span><span class="o">=</span><span class="n">_discord_attachments</span><span class="p">(</span><span class="n">msg</span><span class="p">),</span>
                 <span class="p">)</span>
@@ -1978,32 +2021,28 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cached_channel</span><span class="p">,</span> <span class="n">DiscordChannel</span><span class="p">)</span> <span class="ow">and</span> <span class="n">cached_channel</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">():</span>
                 <span class="k">return</span> <span class="n">cached_channel</span>
 
-        <span class="c1"># Resolve guild ID</span>
+        <span class="c1"># Search the given or configured guild, else every guild the bot is in</span>
         <span class="n">target_guild_id</span> <span class="o">=</span> <span class="n">guild_id</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">guild_id</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">target_guild_id</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">None</span>
-
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">guild</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">fetch_guild</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">target_guild_id</span><span class="p">))</span>
-            <span class="k">if</span> <span class="n">guild</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                <span class="k">return</span> <span class="kc">None</span>
-
-            <span class="c1"># Fetch all channels from the guild</span>
-            <span class="n">channels</span> <span class="o">=</span> <span class="k">await</span> <span class="n">guild</span><span class="o">.</span><span class="n">fetch_channels</span><span class="p">()</span>
-            <span class="k">for</span> <span class="n">discord_channel</span> <span class="ow">in</span> <span class="n">channels</span><span class="p">:</span>
-                <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">discord_channel</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">():</span>
-                    <span class="n">channel</span> <span class="o">=</span> <span class="n">DiscordChannel</span><span class="p">(</span>
-                        <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">discord_channel</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
-                        <span class="n">name</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
-                        <span class="n">topic</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"topic"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
-                        <span class="n">guild</span><span class="o">=</span><span class="n">Organization</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">guild</span><span class="o">.</span><span class="n">id</span><span class="p">)),</span>
-                        <span class="n">position</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"position"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
-                        <span class="n">nsfw</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"nsfw"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
-                        <span class="n">slowmode_delay</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"slowmode_delay"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
-                        <span class="n">discord_type</span><span class="o">=</span><span class="n">_discord_channel_type_to_enum</span><span class="p">(</span><span class="n">discord_channel</span><span class="o">.</span><span class="n">type</span><span class="o">.</span><span class="n">value</span><span class="p">),</span>
-                    <span class="p">)</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">channels</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span>
-                    <span class="k">return</span> <span class="n">channel</span>
+            <span class="k">if</span> <span class="n">target_guild_id</span><span class="p">:</span>
+                <span class="n">guilds</span> <span class="o">=</span> <span class="p">[</span><span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">fetch_guild</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">target_guild_id</span><span class="p">))]</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">guilds</span> <span class="o">=</span> <span class="p">[</span><span class="n">guild</span> <span class="k">async</span> <span class="k">for</span> <span class="n">guild</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">fetch_guilds</span><span class="p">()]</span>
+            <span class="k">for</span> <span class="n">guild</span> <span class="ow">in</span> <span class="n">guilds</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">discord_channel</span> <span class="ow">in</span> <span class="k">await</span> <span class="n">guild</span><span class="o">.</span><span class="n">fetch_channels</span><span class="p">():</span>
+                    <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">discord_channel</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">():</span>
+                        <span class="n">channel</span> <span class="o">=</span> <span class="n">DiscordChannel</span><span class="p">(</span>
+                            <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">discord_channel</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                            <span class="n">name</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                            <span class="n">topic</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"topic"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                            <span class="n">guild</span><span class="o">=</span><span class="n">Organization</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">guild</span><span class="o">.</span><span class="n">id</span><span class="p">)),</span>
+                            <span class="n">position</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"position"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+                            <span class="n">nsfw</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"nsfw"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+                            <span class="n">slowmode_delay</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">discord_channel</span><span class="p">,</span> <span class="s2">"slowmode_delay"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+                            <span class="n">discord_type</span><span class="o">=</span><span class="n">_discord_channel_type_to_enum</span><span class="p">(</span><span class="n">discord_channel</span><span class="o">.</span><span class="n">type</span><span class="o">.</span><span class="n">value</span><span class="p">),</span>
+                        <span class="p">)</span>
+                        <span class="bp">self</span><span class="o">.</span><span class="n">channels</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span>
+                        <span class="k">return</span> <span class="n">channel</span>
         <span class="k">except</span> <span class="p">(</span><span class="n">discord</span><span class="o">.</span><span class="n">NotFound</span><span class="p">,</span> <span class="n">discord</span><span class="o">.</span><span class="n">HTTPException</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
             <span class="k">pass</span>
 
@@ -2323,17 +2362,7 @@ window.runMermaid = runMermaid;</script>
 
                 <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"stream_messages on_message: Creating DiscordMessage and queueing..."</span><span class="p">)</span>
 
-                <span class="c1"># Create DiscordUser objects for mentions</span>
-                <span class="n">mention_users</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">User</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
-                    <span class="n">DiscordUser</span><span class="p">(</span>
-                        <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">u</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
-                        <span class="n">name</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
-                        <span class="n">handle</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">u</span><span class="p">),</span>
-                        <span class="n">is_bot</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">bot</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">u</span><span class="p">,</span> <span class="s2">"bot"</span><span class="p">)</span> <span class="k">else</span> <span class="kc">False</span><span class="p">,</span>
-                        <span class="n">discriminator</span><span class="o">=</span><span class="n">u</span><span class="o">.</span><span class="n">discriminator</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">u</span><span class="p">,</span> <span class="s2">"discriminator"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"0"</span><span class="p">,</span>
-                    <span class="p">)</span>
-                    <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">msg</span><span class="o">.</span><span class="n">mentions</span>
-                <span class="p">]</span>
+                <span class="n">mention_users</span> <span class="o">=</span> <span class="n">_mention_users</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
 
                 <span class="c1"># Create DiscordMessage</span>
                 <span class="n">channel</span> <span class="o">=</span> <span class="n">_discord_channel_from_api</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">channel</span><span class="p">,</span> <span class="n">msg</span><span class="o">.</span><span class="n">guild</span><span class="p">)</span>

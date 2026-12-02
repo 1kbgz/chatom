@@ -2093,6 +2093,9 @@
     <a href="#chatom.backend.backend.BackendBase.fetch_room_members">BackendBase.fetch_room_members()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.backend.backend.BackendBase.is_channel_member">BackendBase.is_channel_member()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.resolve_message">BackendBase.resolve_message()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
@@ -8071,6 +8074,20 @@ fits your platform.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="chatom.backend.backend.BackendBase.is_channel_member">
+<em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">is_channel_member</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">channel</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#chatom.base.channel.Channel" title="chatom.base.channel.Channel"><span class="pre">Channel</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">user</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#chatom.base.user.User" title="chatom.base.user.User"><span class="pre">User</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="reference internal" href="../../_modules/chatom/backend/backend.html#BackendBase.is_channel_member"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.backend.backend.BackendBase.is_channel_member" title="Link to this definition">¶</a></dt>
+<dd><p>Return whether a user can see a channel.</p>
+<p>The default checks <a class="reference internal" href="#chatom.backend.backend.BackendBase.fetch_channel_members" title="chatom.backend.backend.BackendBase.fetch_channel_members"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fetch_channel_members()</span></code></a>. Backends that cannot
+list members, or need a privileged permission to do so, override this
+with a single-user check.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>NotImplementedError</strong> – If the backend cannot check membership.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="chatom.backend.backend.BackendBase.resolve_message">
 <em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">resolve_message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">message</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chatom.base.message.Message" title="chatom.base.message.Message"><span class="pre">Message</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.base.message.Message" title="chatom.base.message.Message"><span class="pre">Message</span></a></span></span><a class="reference internal" href="../../_modules/chatom/backend/backend.html#BackendBase.resolve_message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.backend.backend.BackendBase.resolve_message" title="Link to this definition">¶</a></dt>
 <dd><p>Resolve incomplete nested objects in a Message.</p>
@@ -11151,6 +11168,9 @@ to dynamically wrap any async method on the backend.</p>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.fetch_room_members">BackendBase.fetch_room_members()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.backend.backend.BackendBase.is_channel_member">BackendBase.is_channel_member()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.resolve_message">BackendBase.resolve_message()</a>
