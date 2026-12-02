@@ -221,6 +221,10 @@ class BackendBase(BaseModel):
     # MessageEntity rather than inline markers), and mention translation
     # should be skipped.
     mention_pattern: ClassVar[Pattern[str] | None] = None
+    # Whether lookup_user(id=...) can find any user on the platform, not only
+    # users the backend has already seen. Agent tools reject mentions of
+    # unknown user IDs only when this is true.
+    looks_up_any_user: ClassVar[bool] = True
 
     # Instance attributes
     capabilities: BackendCapabilities | None = Field(
