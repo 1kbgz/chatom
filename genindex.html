@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Index &#8212; chatom v0.2.9</title>
+    <title>Index &#8212; chatom v0.2.10</title>
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="_static/fuma.css?v=ca04d621" />
     <link rel="stylesheet" type="text/css" href="_static/fuma-code.css?v=a950e949" />
@@ -15,7 +15,7 @@
     <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=6a604523" />
     <link rel="stylesheet" type="text/css" href="_static/fonts/fuma-fonts.css?v=c2892c73" />
     <link rel="stylesheet" type="text/css" href="_static/styles/custom.css?v=88c24c6a" />
-    <script src="_static/documentation_options.js?v=14672bda"></script>
+    <script src="_static/documentation_options.js?v=8db09a1e"></script>
     <script src="_static/doctools.js?v=9bcbadda"></script>
     <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -453,7 +453,7 @@ window.runMermaid = runMermaid;</script>
   <div class="fd-subnav-inner">
     <button type="button" class="fd-icon-button fd-sidebar-toggle" aria-controls="fd-sidebar" aria-expanded="false" aria-label="Toggle navigation" title="Toggle navigation">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
-    </button><a class="fd-brand" href="index.html"><span class="fd-brand-name">chatom v0.2.9</span>
+    </button><a class="fd-brand" href="index.html"><span class="fd-brand-name">chatom v0.2.10</span>
 </a>
 
     <div class="fd-nav-actions">
@@ -468,7 +468,7 @@ window.runMermaid = runMermaid;</script>
 
 <aside id="fd-sidebar" aria-label="Documentation">
   <div class="fd-sidebar-header">
-    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="index.html"><span class="fd-brand-name">chatom v0.2.9</span>
+    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="index.html"><span class="fd-brand-name">chatom v0.2.10</span>
 </a>
       <button type="button" class="fd-icon-button fd-sidebar-collapse" aria-label="Collapse sidebar" title="Collapse sidebar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
     </div>
@@ -3188,13 +3188,19 @@ window.runMermaid = runMermaid;</script>
       <ul>
         <li><a href="docs/src/api-backends.html#chatom.discord.backend.DiscordBackend.is_channel_member">(chatom.discord.backend.DiscordBackend method)</a>
 </li>
+        <li><a href="docs/src/api-backends.html#chatom.irc.backend.IRCBackend.is_channel_member">(chatom.irc.backend.IRCBackend method)</a>
+</li>
+        <li><a href="docs/src/api-backends.html#chatom.matrix.backend.MatrixBackend.is_channel_member">(chatom.matrix.backend.MatrixBackend method)</a>
+</li>
         <li><a href="docs/src/api-backends.html#chatom.telegram.backend.TelegramBackend.is_channel_member">(chatom.telegram.backend.TelegramBackend method)</a>
 </li>
-      </ul></li>
-      <li><a href="docs/src/api-backends.html#chatom.symphony.message.SymphonyMessage.is_chime">is_chime (chatom.symphony.message.SymphonyMessage attribute)</a>, <a href="docs/src/api-backends.html#id152">[1]</a>
+        <li><a href="docs/src/api-backends.html#chatom.zulip.backend.ZulipBackend.is_channel_member">(chatom.zulip.backend.ZulipBackend method)</a>
 </li>
+      </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="docs/src/api-backends.html#chatom.symphony.message.SymphonyMessage.is_chime">is_chime (chatom.symphony.message.SymphonyMessage attribute)</a>, <a href="docs/src/api-backends.html#id152">[1]</a>
+</li>
       <li><a href="docs/src/api-core.html#chatom.base.base.Identifiable.is_complete">is_complete (chatom.base.base.Identifiable property)</a>
 
       <ul>
@@ -3425,8 +3431,6 @@ window.runMermaid = runMermaid;</script>
 </li>
       <li><a href="docs/src/api-format.html#chatom.format.message.MessageBuilder.line_break">line_break() (chatom.format.message.MessageBuilder method)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="docs/src/api-format.html#chatom.format.components.ButtonStyle.LINK">LINK (chatom.format.components.ButtonStyle attribute)</a>
 </li>
       <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.link">link() (chatom.bridge.IdentityMapper method)</a>
@@ -3435,6 +3439,8 @@ window.runMermaid = runMermaid;</script>
         <li><a href="docs/src/api-format.html#chatom.format.message.MessageBuilder.link">(chatom.format.message.MessageBuilder method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.link_all_by_email">link_all_by_email() (chatom.bridge.IdentityMapper method)</a>
 </li>
       <li><a href="docs/src/api-integrations.html#chatom.bridge.IdentityMapper.link_by_email">link_by_email() (chatom.bridge.IdentityMapper method)</a>
@@ -3467,6 +3473,14 @@ window.runMermaid = runMermaid;</script>
 </li>
       <li><a href="docs/src/api-backends.html#chatom.symphony.user.SymphonyUser.location">location (chatom.symphony.user.SymphonyUser attribute)</a>, <a href="docs/src/api-backends.html#id130">[1]</a>
 </li>
+      <li><a href="docs/src/api-core.html#chatom.backend.backend.BackendBase.looks_up_any_user">looks_up_any_user (chatom.backend.backend.BackendBase attribute)</a>
+
+      <ul>
+        <li><a href="docs/src/api-backends.html#chatom.irc.backend.IRCBackend.looks_up_any_user">(chatom.irc.backend.IRCBackend attribute)</a>
+</li>
+        <li><a href="docs/src/api-backends.html#chatom.telegram.backend.TelegramBackend.looks_up_any_user">(chatom.telegram.backend.TelegramBackend attribute)</a>
+</li>
+      </ul></li>
       <li><a href="docs/src/api-core.html#chatom.base.connection.ChannelRegistry.lookup">lookup() (chatom.base.connection.ChannelRegistry method)</a>
 
       <ul>
