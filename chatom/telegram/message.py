@@ -6,8 +6,8 @@ This module provides the Telegram-specific Message class.
 from datetime import UTC
 from typing import TYPE_CHECKING, Any
 
-from chatom.base import Attachment, AttachmentType, Field, Image, Message, User
-from chatom.telegram.channel import TelegramChannel
+from chatom.base import Attachment, AttachmentType, ChannelType, Field, Image, Message, User
+from chatom.telegram.channel import CHANNEL_TYPES, TelegramChannel
 from chatom.telegram.user import TelegramUser
 
 if TYPE_CHECKING:
@@ -228,6 +228,7 @@ class TelegramMessage(Message):
             TelegramChannel(
                 id=chat_id,
                 name=chat_data.get("title", "") or chat_data.get("first_name", "") or "",
+                channel_type=CHANNEL_TYPES.get(chat_data.get("type", ""), ChannelType.UNKNOWN),
             )
             if chat_data
             else None
