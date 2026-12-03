@@ -922,16 +922,16 @@ class TestToolBudget:
 
         from chatom.agent.toolset import AccessPolicy, BackendToolset
 
-        policy = AccessPolicy(blocked_channel_ids={"C1"})
+        policy = AccessPolicy(blocked_channel_ids={"C1", "C2", "C3"})
         toolset = BackendToolset(mock_backend, access_policy=policy, max_tool_calls=2)
         ctx = MagicMock()
         tool = MagicMock()
         # Access is denied, but the attempt still counts toward the budget.
         first = await toolset.call_tool("read_channel_history", {"channel": {"id": "C1"}}, ctx, tool)
         assert first["error"] == "access_denied"
-        second = await toolset.call_tool("read_channel_history", {"channel": {"id": "C1"}}, ctx, tool)
+        second = await toolset.call_tool("read_channel_history", {"channel": {"id": "C2"}}, ctx, tool)
         assert second["error"] == "access_denied"
-        third = await toolset.call_tool("read_channel_history", {"channel": {"id": "C1"}}, ctx, tool)
+        third = await toolset.call_tool("read_channel_history", {"channel": {"id": "C3"}}, ctx, tool)
         assert third["error"] == "budget_exceeded"
 
 

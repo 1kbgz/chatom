@@ -62,6 +62,13 @@ def _make_toolset(backend, policy):
     return BackendToolset(backend=backend, access_policy=policy)
 
 
+_WRITES = [
+    ("send_message", {"channel": {"name": "other"}, "content": "hello"}),
+    ("edit_message", {"message_id": "m1", "channel": {"name": "other"}, "content": "hello"}),
+    ("add_reaction", {"message_id": "m1", "channel": {"name": "other"}, "emoji": "x"}),
+]
+
+
 def _run(coro):
     """Run an async function synchronously."""
     return asyncio.run(coro)
@@ -176,12 +183,10 @@ class TestRestrictToInvokingChannel:
         [
             ("search_messages", {"query": "test", "channel": {"name": "other"}, "limit": 10}),
             ("get_channel_members", {"channel": {"name": "other"}}),
-            ("send_message", {"channel": {"name": "other"}, "content": "blocked"}),
-            ("edit_message", {"message_id": "m1", "channel": {"name": "other"}, "content": "blocked"}),
-            ("add_reaction", {"message_id": "m1", "channel": {"name": "other"}, "emoji": "x"}),
+            ("read_channel_history", {"channel": {"name": "other"}}),
         ],
     )
-    def test_name_only_cross_channel_is_denied(self, tool_name, tool_args):
+    def test_name_only_cross_channel_read_is_denied(self, tool_name, tool_args):
         backend = _make_backend(
             members=[_make_user()],
             resolved_channel_id="C_OTHER",
@@ -196,6 +201,35 @@ class TestRestrictToInvokingChannel:
         result = _run(toolset.call(tool_name, tool_args))
 
         assert result["error"] == "access_denied"
+
+    @pytest.mark.parametrize(("tool_name", "tool_args"), _WRITES)
+    def test_cross_channel_write_allowed_for_member(self, tool_name, tool_args):
+        backend = _make_backend(members=[_make_user()], resolved_channel_id="C_OTHER")
+        policy = AccessPolicy(requesting_user=_make_user(), invoking_channel_id="C123", restrict_to_invoking_channel=True)
+
+        result = _run(_make_toolset(backend, policy).call(tool_name, tool_args))
+
+        assert not (isinstance(result, dict) and "error" in result)
+
+    @pytest.mark.parametrize(("tool_name", "tool_args"), _WRITES)
+    def test_cross_channel_write_denied_for_non_member(self, tool_name, tool_args):
+        backend = _make_backend(members=[_make_user("U999", "bob")], resolved_channel_id="C_OTHER")
+        policy = AccessPolicy(requesting_user=_make_user(), invoking_channel_id="C123", restrict_to_invoking_channel=True)
+
+        result = _run(_make_toolset(backend, policy).call(tool_name, tool_args))
+
+        assert result["error"] == "access_denied"
+        assert "not a member" in result["message"]
+        backend.send_message.assert_not_called()
+
+    def test_cross_channel_write_denied_without_requesting_user(self):
+        backend = _make_backend(members=[_make_user()], resolved_channel_id="C_OTHER")
+        policy = AccessPolicy(invoking_channel_id="C123", restrict_to_invoking_channel=True)
+
+        result = _run(_make_toolset(backend, policy).call("send_message", {"channel": {"name": "other"}, "content": "hello"}))
+
+        assert result["error"] == "access_denied"
+        backend.send_message.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -511,6 +545,20 @@ class TestCallToolErrorHandling:
         )
         assert result["error"] == "access_denied"
         assert "not a member" in result["message"]
+        assert "retrying will not change it" in result["message"]
+
+    def test_repeated_denial_ends_run(self):
+        """A model that retries a denied call gets an exception instead of another chance."""
+        backend = _make_backend()
+        policy = AccessPolicy(blocked_channel_ids={"C1", "C2"})
+        toolset = _make_toolset(backend, policy)
+        args = {"channel": {"id": "C1"}, "content": "hi"}
+
+        assert _run(toolset.call("send_message", args))["error"] == "access_denied"
+        assert _run(toolset.call("send_message", {"channel": {"id": "C2"}, "content": "hi"}))["error"] == "access_denied"
+        with pytest.raises(AccessDeniedError, match="C1"):
+            _run(toolset.call("send_message", {**args, "content": "different text"}))
+        backend.send_message.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
