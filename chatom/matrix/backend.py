@@ -116,6 +116,7 @@ class _Room:
         self.send_lock = asyncio.Lock()
         self.awaiting_local: list[asyncio.Future] = []
         self.awaiting_sent: dict[str, asyncio.Future] = {}
+        self.threads: dict[str, Any] = {}
 
 
 # A user link in formatted_body, which is how clients mention someone.
@@ -673,6 +674,53 @@ class MatrixBackend(BackendBase):
         message = sdk.message_event_content_from_html(payload["body"], payload["formatted_body"])
         return message.with_mentions(sdk.Mentions(user_ids=(payload.get("m.mentions") or {}).get("user_ids", []), room=False))
 
+    async def _thread_timeline(self, state: _Room, root_id: str) -> Any:
+        """Return the room's timeline for one thread, created on first use."""
+        timeline = state.threads.get(root_id)
+        if timeline is None:
+            # The package does not export this enum at its top level.
+            from matrix_sdk_python._generated.matrix_sdk_ui import TimelineReadReceiptTracking
+
+            sdk = self._sdk
+            timeline = await state.room.timeline_with_configuration(
+                sdk.TimelineConfiguration(
+                    focus=sdk.TimelineFocus.THREAD(root_event_id=root_id),
+                    filter=sdk.TimelineFilter.ALL(),
+                    internal_id_prefix=None,
+                    date_divider_mode=sdk.DateDividerMode.DAILY,
+                    track_read_receipts=TimelineReadReceiptTracking.DISABLED,
+                    report_utds=False,
+                )
+            )
+            state.threads[root_id] = timeline
+        return timeline
+
+    async def read_thread(
+        self,
+        channel: str | Channel,
+        thread_id: str,
+        limit: int = 100,
+    ) -> AsyncIterator[Message]:
+        """Yield a thread's root message and its replies, oldest first.
+
+        The room's main timeline includes threaded events, so this pages it
+        back until the root appears and keeps the events that relate to it.
+        """
+        self._ensure_connected()
+        state = await self._room_state(channel)
+        room_id = state.room.id()
+        at_start = False
+        while True:
+            messages = [message for item in state.items if (found := _event_json(item)) and (message := self._parse_message_event(found[1], room_id))]
+            if at_start or any(message.id == thread_id for message in messages):
+                break
+            at_start = await state.timeline.paginate_backwards(100)
+            # Let the timeline listener apply the page before reading the items again.
+            await asyncio.sleep(0)
+        thread = [message for message in messages if message.id == thread_id or (message.thread and message.thread.id == thread_id)]
+        for message in thread[:limit]:
+            yield message
+
     async def _send(self, state: _Room, send) -> str:
         """Run a send and wait for the server's event ID from the room's send queue."""
         async with state.send_lock:
@@ -693,12 +741,13 @@ class MatrixBackend(BackendBase):
         message = self._content(content, "formatted_body" in payload)
         thread_id = self._extract_thread_id(kwargs.pop("thread", None)) or kwargs.pop("thread_id", None)
         reply_id = self._extract_reply_to_id(kwargs.pop("reply_to", None))
-        # A reply to a threaded event stays in its thread.
-        target = reply_id or thread_id
-        if target:
-            event_id = await self._send(state, lambda: state.timeline.send_reply(message, target))
+        # A send on a thread's timeline carries the m.thread relation; the main
+        # timeline would make a plain reply to the thread's root.
+        timeline = await self._thread_timeline(state, thread_id) if thread_id else state.timeline
+        if reply_id:
+            event_id = await self._send(state, lambda: timeline.send_reply(message, reply_id))
         else:
-            event_id = await self._send(state, lambda: state.timeline.send(message))
+            event_id = await self._send(state, lambda: timeline.send(message))
         room_id = state.room.id()
         return MatrixMessage(
             id=event_id,
