@@ -727,7 +727,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">Text</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"raw"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
 
     <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"softbreak"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">Text</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+        <span class="c1"># Chat platforms show a single newline as a line break, so HTML and MessageML need &lt;br/&gt; there.</span>
+        <span class="k">return</span> <span class="n">LineBreak</span><span class="p">()</span>
 
     <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"linebreak"</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">LineBreak</span><span class="p">()</span>
@@ -789,7 +790,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">HorizontalRule</span><span class="p">()</span>
 
     <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"blank_line"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">LineBreak</span><span class="p">()</span>
+        <span class="c1"># Text formats need the blank line between blocks; HTML and MessageML blocks are already separate.</span>
+        <span class="k">return</span> <span class="n">Text</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"list"</span><span class="p">:</span>
         <span class="n">ordered</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attrs"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ordered"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>

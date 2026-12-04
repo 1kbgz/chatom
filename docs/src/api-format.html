@@ -470,6 +470,9 @@
     <a href="#chatom.format.text.OrderedList.block">OrderedList.block</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.format.text.OrderedList.spaced_formats">OrderedList.spaced_formats</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#id17">OrderedList.items</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -501,6 +504,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#chatom.format.text.Quote.block">Quote.block</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.format.text.Quote.spaced_formats">Quote.spaced_formats</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#id20">Quote.child</a>
@@ -594,6 +600,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#chatom.format.text.UnorderedList.block">UnorderedList.block</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.format.text.UnorderedList.spaced_formats">UnorderedList.spaced_formats</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#id28">UnorderedList.items</a>
@@ -1916,6 +1925,11 @@ that can be rendered to different output formats (Markdown, HTML, etc.).</p>
 <span class="sig-name descname"><span class="pre">block</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></em><a class="headerlink" href="#chatom.format.text.OrderedList.block" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chatom.format.text.OrderedList.spaced_formats">
+<span class="sig-name descname"><span class="pre">spaced_formats</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chatom.format.variant.Format" title="chatom.format.variant.Format"><span class="pre">Format</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({Format.MARKDOWN})</span></em><a class="headerlink" href="#chatom.format.text.OrderedList.spaced_formats" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
 <dl class="py attribute pydantic_field">
 <dt class="sig sig-object py" id="id17">
 <em class="property"><span class="pre">field</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">items</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chatom.format.text.ListItem" title="chatom.format.text.ListItem"><span class="pre">ListItem</span></a><span class="p"><span class="pre">]</span></span></em><em class="property"> <span class="pre">[Optional]</span></em><a class="headerlink" href="#id17" title="Link to this definition">¶</a></dt>
@@ -2002,6 +2016,11 @@ that can be rendered to different output formats (Markdown, HTML, etc.).</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chatom.format.text.Quote.block">
 <span class="sig-name descname"><span class="pre">block</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></em><a class="headerlink" href="#chatom.format.text.Quote.block" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chatom.format.text.Quote.spaced_formats">
+<span class="sig-name descname"><span class="pre">spaced_formats</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chatom.format.variant.Format" title="chatom.format.variant.Format"><span class="pre">Format</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({Format.MARKDOWN})</span></em><a class="headerlink" href="#chatom.format.text.Quote.spaced_formats" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -2255,6 +2274,11 @@ before and after it.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="chatom.format.text.UnorderedList.block">
 <span class="sig-name descname"><span class="pre">block</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></em><a class="headerlink" href="#chatom.format.text.UnorderedList.block" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chatom.format.text.UnorderedList.spaced_formats">
+<span class="sig-name descname"><span class="pre">spaced_formats</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ClassVar</span><span class="p"><span class="pre">[</span></span><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chatom.format.variant.Format" title="chatom.format.variant.Format"><span class="pre">Format</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({Format.MARKDOWN})</span></em><a class="headerlink" href="#chatom.format.text.UnorderedList.spaced_formats" title="Link to this definition">¶</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute pydantic_field">
@@ -4477,6 +4501,9 @@ chatom’s TextNode tree for multi-format rendering.</p>
     <a href="#chatom.format.text.OrderedList.block">OrderedList.block</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.format.text.OrderedList.spaced_formats">OrderedList.spaced_formats</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#id17">OrderedList.items</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -4508,6 +4535,9 @@ chatom’s TextNode tree for multi-format rendering.</p>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#chatom.format.text.Quote.block">Quote.block</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.format.text.Quote.spaced_formats">Quote.spaced_formats</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#id20">Quote.child</a>
@@ -4601,6 +4631,9 @@ chatom’s TextNode tree for multi-format rendering.</p>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#chatom.format.text.UnorderedList.block">UnorderedList.block</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#chatom.format.text.UnorderedList.spaced_formats">UnorderedList.spaced_formats</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#id28">UnorderedList.items</a>
