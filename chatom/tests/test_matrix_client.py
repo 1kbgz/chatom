@@ -90,6 +90,7 @@ class FakeRoom:
         self.encrypted = encrypted
         self.direct = direct
         self.timeline_obj = FakeTimeline(self)
+        self.thread_timelines = []
         self.send_queue = None
         self.count = 0
         self.edits = []
@@ -127,6 +128,12 @@ class FakeRoom:
 
     async def timeline(self):
         return self.timeline_obj
+
+    async def timeline_with_configuration(self, configuration):
+        thread = FakeTimeline(self)
+        thread.root = configuration.focus.root_event_id
+        self.thread_timelines.append(thread)
+        return thread
 
     async def subscribe_to_send_queue_updates(self, listener):
         self.send_queue = listener
@@ -443,8 +450,13 @@ async def test_plain_text_is_sent_without_html(client, tmp_path):
 async def test_thread_message_replies_to_the_thread(client, tmp_path):
     backend = backend_for(tmp_path, password="pw")
     await backend.connect()
+    room = client.get_room(ROOM)
     sent = await backend.send_message(ROOM, "in thread", thread_id="$root")
-    assert client.get_room(ROOM).timeline_obj.sent[0][2] == "$root"
+    await backend.send_message(ROOM, "answer", thread_id="$root", reply_to="$question")
+    # Both go on the thread's own timeline, created once, so they carry the m.thread relation.
+    [thread] = room.thread_timelines
+    assert (thread.root, [entry[0] for entry in thread.sent], thread.sent[1][2]) == ("$root", ["send", "reply"], "$question")
+    assert room.timeline_obj.sent == []
     assert sent.thread.id == "$root"
 
 
@@ -569,6 +581,33 @@ async def test_rooms_in_m_direct_are_dms(client, tmp_path, direct, extra_members
     await settle()
     [message] = await backend.fetch_messages(ROOM, limit=1)
     assert message.is_dm == direct
+
+
+def threaded(event_id, root, body):
+    raw = {
+        "type": "m.room.message",
+        "event_id": event_id,
+        "sender": "@alice:example.org",
+        "origin_server_ts": int(time.time() * 1000) + 1000,
+        "content": {"msgtype": "m.text", "body": body, "m.relates_to": {"rel_type": "m.thread", "event_id": root}},
+    }
+    return FakeItem(FakeEvent(event_id, "@alice:example.org", body, raw=raw))
+
+
+@pytest.mark.asyncio
+async def test_read_thread_pages_back_to_the_root(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    timeline = client.get_room(ROOM).timeline_obj
+    timeline.listener.on_update(
+        [sdk.TimelineDiff.RESET(values=[threaded("$r1", "$root", "first"), item("$other", body="unrelated"), threaded("$r2", "$root", "second")])]
+    )
+    timeline.history = [item("$root", body="question")]
+    await settle()
+
+    thread = [message async for message in backend.read_thread(ROOM, "$root")]
+    assert [message.content for message in thread] == ["question", "first", "second"]
+    assert [message.content async for message in backend.read_thread(ROOM, "$root", limit=2)] == ["question", "first"]
 
 
 @pytest.mark.asyncio

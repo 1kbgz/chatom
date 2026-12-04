@@ -530,6 +530,34 @@ class SlackBackend(BackendBase):
         # Slack returns newest-first within and across cursor pages.
         return messages[:limit]
 
+    async def read_thread(
+        self,
+        channel: str | Channel,
+        thread_id: str,
+        limit: int = 100,
+    ) -> AsyncIterator[Message]:
+        """Yield a thread's parent message and its replies, oldest first, with conversations.replies.
+
+        Needs the history scope for the conversation's type, such as ``channels:history``.
+        """
+        self._ensure_connected()
+        channel_id = await self._resolve_channel_id(channel)
+        count = 0
+        cursor: str | None = None
+        while count < limit:
+            kwargs: dict = {"channel": channel_id, "ts": thread_id, "limit": min(limit - count, 1000)}
+            if cursor:
+                kwargs["cursor"] = cursor
+            response = await self._async_client.conversations_replies(**kwargs)
+            if not response.get("ok"):
+                raise RuntimeError(f"Failed to read thread: {response.get('error')}")
+            for msg_data in response.get("messages", [])[: limit - count]:
+                count += 1
+                yield self._parse_slack_message(msg_data, channel_id)
+            cursor = (response.get("response_metadata") or {}).get("next_cursor")
+            if not response.get("has_more") or not cursor:
+                return
+
     @staticmethod
     def _to_slack_ts(value: str | Message | datetime | None) -> str | None:
         """Coerce a range bound to a Slack ``ts`` string, or None."""

@@ -399,6 +399,44 @@ class ZulipBackend(BackendBase):
             anchor = next_anchor
         return sorted(matching, key=lambda message: int(message.id or 0), reverse=True)[:limit]
 
+    async def read_thread(
+        self,
+        channel: str | Channel,
+        thread_id: str,
+        limit: int = 100,
+    ) -> AsyncIterator[Message]:
+        """Yield a topic's messages, oldest first.
+
+        ``thread_id`` is the ``channel_id:topic`` ID of the thread on Zulip
+        messages, or the topic itself.
+        """
+        self._ensure_connected()
+        channel_id = await self._resolve_channel_id(channel)
+        topic = thread_id.removeprefix(f"{channel_id}:")
+        narrow = [
+            {"operator": "channel", "operand": int(channel_id) if channel_id.isdigit() else channel_id},
+            {"operator": "topic", "operand": topic},
+        ]
+        anchor: Any = "oldest"
+        count = 0
+        while count < limit:
+            request = {
+                "anchor": anchor,
+                "num_before": 0,
+                "num_after": min(limit - count, 1000),
+                "include_anchor": anchor == "oldest",
+                "narrow": narrow,
+                "apply_markdown": False,
+            }
+            response = await self._call(self._client.get_messages, request)
+            batch = [self._message_from_api(item) for item in response.get("messages", [])]
+            for message in batch[: limit - count]:
+                count += 1
+                yield message
+            if response.get("found_newest") or not batch:
+                return
+            anchor = int(batch[-1].id)
+
     async def upload_file(
         self,
         channel: str | Channel,
