@@ -254,7 +254,7 @@
     <a href="#register-handlers">Register handlers</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
-    <a href="#consume-interactions">Consume interactions</a>
+    <a href="#dispatch-interactions">Dispatch interactions</a>
   </li>
 </ul>
 </div>
@@ -320,10 +320,10 @@
 </div>
 <p>Handlers may be synchronous or asynchronous. Multiple handlers for an action run in registration order.</p>
 </section>
-<section id="consume-interactions">
-<h2>Consume interactions<a class="headerlink" href="#consume-interactions" title="Link to this heading">¶</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">async</span> <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">backend</span><span class="o">.</span><span class="n">stream_interactions</span><span class="p">():</span>
-    <span class="k">await</span> <span class="n">registry</span><span class="o">.</span><span class="n">dispatch</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
+<section id="dispatch-interactions">
+<h2>Dispatch interactions<a class="headerlink" href="#dispatch-interactions" title="Link to this heading">¶</a></h2>
+<p>No built-in backend implements <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.BackendBase.stream_interactions()</span></code> yet; it raises <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>. Build a <code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.Interaction</span></code> from the event your platform delivers, such as a Slack <code class="docutils literal notranslate"><span class="pre">block_actions</span></code> payload or a Discord component interaction, and dispatch it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">await</span> <span class="n">registry</span><span class="o">.</span><span class="n">dispatch</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>Use <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.InteractionRegistry.register_default()</span></code> for unmatched action IDs and <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.InteractionRegistry.unregister()</span></code> when a handler is no longer active.</p>
@@ -370,7 +370,7 @@
     <a href="#register-handlers">Register handlers</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
-    <a href="#consume-interactions">Consume interactions</a>
+    <a href="#dispatch-interactions">Dispatch interactions</a>
   </li>
 </ul>
 

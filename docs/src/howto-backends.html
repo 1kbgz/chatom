@@ -430,7 +430,7 @@ set is translated and anything else has to arrive as the character or as an
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chatom</span><span class="w"> </span><span class="kn">import</span> <span class="n">Capability</span>
 
 <span class="k">if</span> <span class="n">backend</span><span class="o">.</span><span class="n">capabilities</span><span class="o">.</span><span class="n">supports</span><span class="p">(</span><span class="n">Capability</span><span class="o">.</span><span class="n">EMOJI_REACTIONS</span><span class="p">):</span>
-    <span class="k">await</span> <span class="n">backend</span><span class="o">.</span><span class="n">add_reaction</span><span class="p">(</span><span class="n">channel</span><span class="p">,</span> <span class="n">message</span><span class="p">,</span> <span class="s2">"thumbsup"</span><span class="p">)</span>
+    <span class="k">await</span> <span class="n">backend</span><span class="o">.</span><span class="n">add_reaction</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="s2">"thumbsup"</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>Consult the backend’s <code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.BackendCapabilities</span></code> before relying on reactions, presence, editing, files, threads, or interactions.</p>
@@ -504,7 +504,7 @@ set is translated and anything else has to arrive as the character or as an
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">message.mentions</span></code> lists the users a message mentions, and <code class="docutils literal notranslate"><span class="pre">message.mention_texts</span></code> maps each of their IDs to the text that mentions them in <code class="docutils literal notranslate"><span class="pre">message.content</span></code>, such as <code class="docutils literal notranslate"><span class="pre">&lt;&#64;U123&gt;</span></code> on Slack, <code class="docutils literal notranslate"><span class="pre">&#64;**Alice</span> <span class="pre">Smith**</span></code> on Zulip, or the display name shown for a Matrix or Telegram mention. Use it to find or remove mentions in the text. Telegram cannot look up a user by <code class="docutils literal notranslate"><span class="pre">&#64;username</span></code>, so those mentions resolve only for users the bot has already seen send a message.</p>
-<p>Use <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.BackendBase.stream_interactions()</span></code> for button, menu, and modal events. Streaming support depends on the selected backend and its connection mode.</p>
+<p>Button, menu, and modal events are not streamed yet: <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.BackendBase.stream_interactions()</span></code> raises <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code> on every built-in backend. See <a class="reference internal" href="howto-interactions.html"><span class="std std-doc">Handle buttons and menus</span></a> for dispatching events your application receives itself.</p>
 </section>
 <section id="manage-presence">
 <h2>Manage presence<a class="headerlink" href="#manage-presence" title="Link to this heading">¶</a></h2>

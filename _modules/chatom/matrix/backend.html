@@ -1168,6 +1168,32 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">member</span><span class="o">.</span><span class="n">membership</span><span class="o">.</span><span class="n">is_JOIN</span><span class="p">()</span></div>
 
 
+<div class="viewcode-block" id="MatrixBackend.fetch_channel_members">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.matrix.backend.MatrixBackend.fetch_channel_members">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">fetch_channel_members</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">identifier</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">User</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Fetch a room's joined members, loading the member list from the server."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
+        <span class="n">channel</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">fetch_channel</span><span class="p">(</span><span class="n">identifier</span><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="nb">id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">channel</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="n">members</span> <span class="o">=</span> <span class="k">await</span> <span class="p">(</span><span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_room_state</span><span class="p">(</span><span class="n">channel</span><span class="o">.</span><span class="n">id</span><span class="p">))</span><span class="o">.</span><span class="n">room</span><span class="o">.</span><span class="n">members</span><span class="p">()</span>
+        <span class="n">users</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">User</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">while</span> <span class="n">chunk</span> <span class="o">:=</span> <span class="n">members</span><span class="o">.</span><span class="n">next_chunk</span><span class="p">(</span><span class="mi">100</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">member</span> <span class="ow">in</span> <span class="n">chunk</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">member</span><span class="o">.</span><span class="n">membership</span><span class="o">.</span><span class="n">is_JOIN</span><span class="p">():</span>
+                    <span class="n">shown</span> <span class="o">=</span> <span class="n">member</span><span class="o">.</span><span class="n">display_name</span> <span class="ow">or</span> <span class="n">member</span><span class="o">.</span><span class="n">user_id</span>
+                    <span class="n">users</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                        <span class="n">MatrixUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">member</span><span class="o">.</span><span class="n">user_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">shown</span><span class="p">,</span> <span class="n">display_name</span><span class="o">=</span><span class="n">shown</span><span class="p">,</span> <span class="n">handle</span><span class="o">=</span><span class="n">member</span><span class="o">.</span><span class="n">user_id</span><span class="p">,</span> <span class="n">avatar_mxc</span><span class="o">=</span><span class="n">member</span><span class="o">.</span><span class="n">avatar_url</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+                    <span class="p">)</span>
+        <span class="k">return</span> <span class="n">users</span></div>
+
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_parse_message_event</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">room_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MatrixMessage</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">source</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_source</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
         <span class="n">event_type</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">,</span> <span class="s2">"m.room.message"</span><span class="p">)</span>

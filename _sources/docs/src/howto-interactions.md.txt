@@ -49,11 +49,12 @@ def select_environment(event):
 
 Handlers may be synchronous or asynchronous. Multiple handlers for an action run in registration order.
 
-## Consume interactions
+## Dispatch interactions
+
+No built-in backend implements {meth}`chatom.BackendBase.stream_interactions` yet; it raises `NotImplementedError`. Build a {class}`chatom.Interaction` from the event your platform delivers, such as a Slack `block_actions` payload or a Discord component interaction, and dispatch it:
 
 ```python
-async for event in backend.stream_interactions():
-    await registry.dispatch(event)
+await registry.dispatch(event)
 ```
 
 Use {meth}`chatom.InteractionRegistry.register_default` for unmatched action IDs and {meth}`chatom.InteractionRegistry.unregister` when a handler is no longer active.
