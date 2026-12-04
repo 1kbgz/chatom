@@ -65,7 +65,8 @@ def _convert_node(node: dict) -> TextNode:
         return Text(content=node.get("raw", ""))
 
     if t == "softbreak":
-        return Text(content="\n")
+        # Chat platforms show a single newline as a line break, so HTML and MessageML need <br/> there.
+        return LineBreak()
 
     if t == "linebreak":
         return LineBreak()
@@ -127,7 +128,8 @@ def _convert_block(node: dict) -> TextNode:
         return HorizontalRule()
 
     if t == "blank_line":
-        return LineBreak()
+        # Text formats need the blank line between blocks; HTML and MessageML blocks are already separate.
+        return Text(content="\n")
 
     if t == "list":
         ordered = node.get("attrs", {}).get("ordered", False)

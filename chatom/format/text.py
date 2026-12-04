@@ -81,6 +81,13 @@ def _emphasize(content: str, opener: str, closer: str | None = None) -> str:
     return f"{lead}{opener}{stripped}{opener if closer is None else closer}{trail}"
 
 
+def _list_item(marker: str, content: str) -> str:
+    """Return one list item, indenting its later lines under the marker so a nested list or wrapped line stays in the item."""
+    first, *rest = content.split("\n")
+    indent = " " * len(marker)
+    return "\n".join([marker + first, *(indent + line if line else line for line in rest)])
+
+
 class TextNode(BaseModel, ABC):
     """Base class for all text formatting nodes.
 
@@ -364,6 +371,8 @@ class Quote(TextNode):
     """
 
     block: ClassVar[bool] = True
+    # Markdown continues a quote onto the next line unless a blank line ends it.
+    spaced_formats: ClassVar[frozenset[Format]] = frozenset({Format.MARKDOWN})
 
     child: "TextNode" = Field(description="The quoted content.")
 
@@ -372,9 +381,9 @@ class Quote(TextNode):
         fmt = Format(format) if isinstance(format, str) else format
 
         if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN, Format.SLACK_MARKDOWN):
-            # Prefix each line with >
-            lines = content.split("\n")
-            return "\n".join(f"> {line}" for line in lines)
+            # Prefix each line with >; a trailing newline would add an empty quoted line.
+            lines = content.rstrip("\n").split("\n")
+            return "\n".join(f"> {line}" if line else ">" for line in lines)
         elif fmt == Format.SYMPHONY_MESSAGEML:
             # Symphony does not support <blockquote>; render with visual quote prefix
             if "<p>" in content:
@@ -459,6 +468,8 @@ class UnorderedList(TextNode):
     """
 
     block: ClassVar[bool] = True
+    # Markdown continues the last item onto the next line unless a blank line ends the list.
+    spaced_formats: ClassVar[frozenset[Format]] = frozenset({Format.MARKDOWN})
 
     items: list[ListItem] = Field(
         default_factory=list,
@@ -469,14 +480,12 @@ class UnorderedList(TextNode):
         fmt = Format(format) if isinstance(format, str) else format
 
         if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN, Format.SLACK_MARKDOWN) or fmt == Format.TELEGRAM_HTML:
-            lines = [f"- {item.render(format)}" for item in self.items]
-            return "\n".join(lines)
+            return "\n".join(_list_item("- ", item.render(format)) for item in self.items)
         elif fmt in (Format.HTML, Format.SYMPHONY_MESSAGEML):
             items_html = "".join(f"<li>{item.render(format)}</li>" for item in self.items)
             return f"<ul>{items_html}</ul>"
         else:
-            lines = [f"• {item.render(format)}" for item in self.items]
-            return "\n".join(lines)
+            return "\n".join(_list_item("• ", item.render(format)) for item in self.items)
 
 
 class OrderedList(TextNode):
@@ -488,6 +497,7 @@ class OrderedList(TextNode):
     """
 
     block: ClassVar[bool] = True
+    spaced_formats: ClassVar[frozenset[Format]] = frozenset({Format.MARKDOWN})
 
     items: list[ListItem] = Field(
         default_factory=list,
@@ -498,16 +508,11 @@ class OrderedList(TextNode):
     def render(self, format: FORMAT = Format.MARKDOWN) -> str:
         fmt = Format(format) if isinstance(format, str) else format
 
-        if fmt in (Format.MARKDOWN, Format.DISCORD_MARKDOWN, Format.SLACK_MARKDOWN) or fmt == Format.TELEGRAM_HTML:
-            lines = [f"{i + self.start}. {item.render(format)}" for i, item in enumerate(self.items)]
-            return "\n".join(lines)
-        elif fmt in (Format.HTML, Format.SYMPHONY_MESSAGEML):
+        if fmt in (Format.HTML, Format.SYMPHONY_MESSAGEML):
             items_html = "".join(f"<li>{item.render(format)}</li>" for item in self.items)
             start_attr = f' start="{self.start}"' if self.start != 1 else ""
             return f"<ol{start_attr}>{items_html}</ol>"
-        else:
-            lines = [f"{i + self.start}. {item.render(format)}" for i, item in enumerate(self.items)]
-            return "\n".join(lines)
+        return "\n".join(_list_item(f"{i + self.start}. ", item.render(format)) for i, item in enumerate(self.items))
 
 
 class Heading(TextNode):
