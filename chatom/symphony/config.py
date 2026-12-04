@@ -11,7 +11,7 @@ import tempfile
 import threading
 from typing import TYPE_CHECKING, Any, Optional, cast
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from ..backend import BackendConfig
 
@@ -37,7 +37,7 @@ class SymphonyConfig(BackendConfig):
         context: Optional context path (default: "").
         bot_username: The bot's username.
         bot_private_key_path: Path to the bot's RSA private key file.
-        bot_private_key_content: Direct content of the RSA private key.
+        bot_private_key_content: Content of the RSA private key, or a path to a file holding it.
         bot_certificate_path: Path to the bot's certificate (for cert auth).
         bot_certificate_content: Direct content of the certificate (PEM format).
             If provided without bot_certificate_path, a temp file is created
@@ -171,6 +171,17 @@ class SymphonyConfig(BackendConfig):
         True,
         description="Whether to verify SSL certificates.",
     )
+
+    @field_validator("bot_private_key_content", mode="before")
+    @classmethod
+    def _load_private_key(cls, value: Any) -> Any:
+        """Read the key from a file when given a path rather than PEM content."""
+        if isinstance(value, str) and value and "\n" not in value and not value.startswith("-----"):
+            path = os.path.expanduser(value)
+            if os.path.isfile(path):
+                with open(path) as handle:
+                    return handle.read()
+        return value
 
     @model_validator(mode="after")
     def _validate_config(self) -> "SymphonyConfig":
