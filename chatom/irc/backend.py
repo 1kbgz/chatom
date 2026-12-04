@@ -248,7 +248,7 @@ class IRCBackend(BackendBase):
                 nick = entry.lstrip("~&@%+")
                 self._remember_nick(nick)
                 if names is not None:
-                    names[1].add(nick.casefold())
+                    names[1].add(nick)
         elif command in _JOIN_FINISHED and len(params) >= 2:
             event = self._pending_joins.pop(params[1].casefold(), None)
             if event is not None:
@@ -423,6 +423,10 @@ class IRCBackend(BackendBase):
         if not name.startswith(("#", "&", "+", "!")):
             # A direct message's channel is the other user's nick.
             return name.casefold() == nick
+        return nick in {member.casefold() for member in await self._channel_names(name)}
+
+    async def _channel_names(self, name: str) -> set[str]:
+        """Ask the server for a channel's nicks with NAMES and return them as it sent them."""
         key = name.casefold()
         pending = self._pending_names.get(key)
         if pending is None:
@@ -433,7 +437,23 @@ class IRCBackend(BackendBase):
             await asyncio.wait_for(event.wait(), timeout=self.config.timeout)
         finally:
             self._pending_names.pop(key, None)
-        return nick in members
+        return members
+
+    async def fetch_channel_members(
+        self,
+        identifier: str | Channel | None = None,
+        *,
+        id: str | None = None,
+        name: str | None = None,
+    ) -> list[User]:
+        """Fetch a channel's nicks from a fresh NAMES reply, or a direct message's two nicks."""
+        self._ensure_connected()
+        channel = await self._resolve_channel_id(identifier or id or name or "")
+        if not channel.startswith(("#", "&", "+", "!")):
+            nicks = {channel, self.config.nickname}
+        else:
+            nicks = await self._channel_names(channel)
+        return [self.users.get_by_id(nick) or IRCUser(id=nick, name=nick, handle=nick, nickname=nick) for nick in sorted(nicks, key=str.casefold)]
 
     async def fetch_messages(
         self,
