@@ -8,3 +8,5 @@ backends:
       user_id: ${oc.env:MATRIX_USER_ID}
       access_token: ${oc.env:MATRIX_ACCESS_TOKEN}
       device_id: ${oc.env:MATRIX_DEVICE_ID}
+      store_path: ${oc.env:MATRIX_STORE_PATH}
+      recovery_key: ${oc.env:MATRIX_RECOVERY_KEY,""}

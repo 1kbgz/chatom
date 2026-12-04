@@ -25,7 +25,7 @@ pip install chatom
 Install the SDKs for the backends you use:
 
 ```bash
-pip install slack-sdk discord.py matrix-nio symphony-bdk-python python-telegram-bot zulip
+pip install slack-sdk discord.py matrix-sdk-python symphony-bdk-python python-telegram-bot zulip
 ```
 
 Optional integrations are available with `chatom[agent]` and `chatom[mcp]`.

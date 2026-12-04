@@ -1,4 +1,4 @@
-"""Tests for the encrypted Matrix backend, with matrix-sdk-python's client replaced by fakes."""
+"""Tests for the Matrix backend, with matrix-sdk-python's client replaced by fakes."""
 
 import asyncio
 import json
@@ -8,8 +8,8 @@ import pytest
 
 sdk = pytest.importorskip("matrix_sdk_python")
 
-from chatom.matrix import MatrixConfig, MatrixE2EEBackend
-from chatom.matrix.e2ee import _apply_diff
+from chatom.matrix import MatrixBackend, MatrixConfig
+from chatom.matrix.backend import _apply_diff
 
 BOT = "@bot:example.org"
 ROOM = "!room:example.org"
@@ -24,7 +24,7 @@ class FakeHandle:
 
 
 class FakeEvent:
-    def __init__(self, event_id, sender, body, timestamp=None, raw=None):
+    def __init__(self, event_id, sender, body, timestamp=None, raw=None, edit=None):
         self.is_remote = True
         self.event_or_transaction_id = sdk.EventOrTransactionId.EVENT_ID(event_id=event_id)
         self.timestamp = timestamp if timestamp is not None else int(time.time() * 1000) + 1000
@@ -35,7 +35,7 @@ class FakeEvent:
             "origin_server_ts": self.timestamp,
             "content": {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [BOT]} if "bot" in body else {}},
         }
-        info = type("Info", (), {"original_json": json.dumps(raw)})()
+        info = type("Info", (), {"original_json": json.dumps(raw), "latest_edit_json": json.dumps(edit) if edit else None})()
         self.lazy_provider = type("Lazy", (), {"debug_info": lambda self: info})()
 
 
@@ -76,15 +76,25 @@ class FakeTimeline:
         return not self.history
 
 
+class FakeMembers:
+    def __init__(self, members):
+        self.chunks = [members]
+
+    def next_chunk(self, size):
+        return self.chunks.pop() if self.chunks else None
+
+
 class FakeRoom:
-    def __init__(self, room_id=ROOM, encrypted=True):
+    def __init__(self, room_id=ROOM, encrypted=True, direct=False):
         self.room_id = room_id
         self.encrypted = encrypted
+        self.direct = direct
         self.timeline_obj = FakeTimeline(self)
         self.send_queue = None
         self.count = 0
         self.edits = []
         self.redactions = []
+        self.members = {BOT: sdk.MembershipState.JOIN(), "@left:example.org": sdk.MembershipState.LEAVE()}
 
     def id(self):
         return self.room_id
@@ -98,8 +108,11 @@ class FakeRoom:
     def canonical_alias(self):
         return None
 
-    def joined_members_count(self):
-        return 2
+    async def is_direct(self):
+        return self.direct
+
+    async def members_no_sync(self):
+        return FakeMembers([type("Member", (), {"membership": state})() for state in self.members.values()])
 
     async def is_encrypted(self):
         return self.encrypted
@@ -123,6 +136,11 @@ class FakeRoom:
 
     async def redact(self, event_id, reason):
         self.redactions.append(event_id)
+
+    async def member(self, user_id):
+        if user_id not in self.members:
+            raise RuntimeError("unknown member")
+        return type("Member", (), {"membership": self.members[user_id]})()
 
 
 class FakeEncryption:
@@ -192,6 +210,9 @@ class FakeClient:
     async def get_profile(self, user_id):
         return type("Profile", (), {"display_name": "Alice", "avatar_url": None})()
 
+    async def resolve_room_alias(self, alias):
+        return type("Resolved", (), {"room_id": ROOM})() if alias == "#general:example.org" else None
+
 
 class FakeBuilder:
     client = None
@@ -212,7 +233,7 @@ def client(monkeypatch):
 
 
 def backend_for(tmp_path, **config):
-    return MatrixE2EEBackend(
+    return MatrixBackend(
         config=MatrixConfig(homeserver="https://example.org", user_id=BOT, store_path=str(tmp_path / "store"), **config),
     )
 
@@ -242,7 +263,7 @@ async def test_password_login_saves_session_and_restart_restores_it(client, tmp_
 
 @pytest.mark.asyncio
 async def test_connect_requires_store_path(client):
-    backend = MatrixE2EEBackend(config=MatrixConfig(homeserver="https://example.org", user_id=BOT, password="pw"))
+    backend = MatrixBackend(config=MatrixConfig(homeserver="https://example.org", user_id=BOT, password="pw"))
     with pytest.raises(ValueError, match="store_path"):
         await backend.connect()
 
@@ -369,3 +390,174 @@ def test_apply_diff_tracks_timeline():
     assert items == ["b"]
     _apply_diff(items, sdk.TimelineDiff.CLEAR())
     assert items == []
+
+
+@pytest.mark.asyncio
+async def test_access_token_login_restores_the_given_device(client, tmp_path):
+    await backend_for(tmp_path, access_token="tok", device_id="DEV").connect()
+    assert client.logins == []
+    assert (client.restored.access_token, client.restored.device_id) == ("tok", "DEV")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "overrides, message",
+    [
+        ({"homeserver": ""}, "homeserver"),
+        ({"user_id": ""}, "user_id"),
+        ({"store_path": ""}, "store_path"),
+        ({"access_token": "tok"}, "device_id"),
+        ({}, "access_token or password"),
+    ],
+)
+async def test_connect_validates_config(client, tmp_path, overrides, message):
+    fields = {"homeserver": "https://example.org", "user_id": BOT, "store_path": str(tmp_path / "store"), **overrides}
+    with pytest.raises(ValueError, match=message):
+        await MatrixBackend(config=MatrixConfig(**fields)).connect()
+
+
+@pytest.mark.asyncio
+async def test_operations_require_connection():
+    with pytest.raises(ConnectionError):
+        await MatrixBackend().send_message(ROOM, "hi")
+
+
+@pytest.mark.asyncio
+async def test_plain_text_is_sent_without_html(client, tmp_path):
+    # As HTML, the newline would collapse into a space.
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    sent = await backend.send_message(ROOM, "line one\nline two")
+    assert (sent.content, sent.formatted_content) == ("line one\nline two", "")
+
+
+@pytest.mark.asyncio
+async def test_thread_message_replies_to_the_thread(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    sent = await backend.send_message(ROOM, "in thread", thread_id="$root")
+    assert client.get_room(ROOM).timeline_obj.sent[0][2] == "$root"
+    assert sent.thread.id == "$root"
+
+
+@pytest.mark.asyncio
+async def test_rooms_resolve_by_alias_and_name(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    assert (await backend.fetch_channel("#general:example.org")).id == ROOM
+    assert (await backend.fetch_channel(name="general")).id == ROOM
+    assert await backend.fetch_channel("#missing:example.org") is None
+
+
+@pytest.mark.asyncio
+async def test_membership_comes_from_the_room(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    assert await backend.is_channel_member(ROOM, BOT)
+    assert not await backend.is_channel_member(ROOM, "@left:example.org")
+    assert not await backend.is_channel_member(ROOM, "@stranger:example.org")
+
+
+@pytest.mark.asyncio
+async def test_bot_info_is_the_own_profile(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    assert (await backend.get_bot_info()).id == BOT
+
+
+class FakeResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return json.dumps(self.body).encode()
+
+
+@pytest.mark.asyncio
+async def test_presence_uses_the_rest_api_with_the_session_token(client, tmp_path, monkeypatch):
+    requests = []
+
+    def urlopen(request, timeout):
+        requests.append(request)
+        return FakeResponse({"presence": "unavailable", "status_msg": "lunch", "currently_active": False, "last_active_ago": 5})
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+
+    presence = await backend.get_presence("@alice:example.org")
+    assert requests[0].full_url == "https://example.org/_matrix/client/v3/presence/%40alice%3Aexample.org/status"
+    assert requests[0].get_method() == "GET"
+    assert requests[0].get_header("Authorization") == "Bearer token"
+    assert (presence.status_text, presence.matrix_presence.value, presence.last_active_ago) == ("lunch", "unavailable", 5)
+
+    await backend.set_presence("idle", "away for a bit")
+    assert requests[1].get_method() == "PUT"
+    assert json.loads(requests[1].data) == {"presence": "unavailable", "status_msg": "away for a bit"}
+    with pytest.raises(ValueError, match="Unsupported"):
+        await backend.set_presence("sleeping")
+
+
+@pytest.mark.asyncio
+async def test_presence_errors(client, tmp_path, monkeypatch):
+    import urllib.error
+
+    def urlopen(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    assert await backend.get_presence("@alice:example.org") is None
+    with pytest.raises(RuntimeError, match="presence update failed"):
+        await backend.set_presence("online")
+
+
+@pytest.mark.asyncio
+async def test_history_shows_the_latest_edit_under_the_original_id(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    edit = {
+        "type": "m.room.message",
+        "event_id": "$edit",
+        "content": {
+            "body": "* fixed",
+            "m.new_content": {"msgtype": "m.text", "body": "fixed"},
+            "m.relates_to": {"rel_type": "m.replace", "event_id": "$1"},
+        },
+    }
+    timeline = client.get_room(ROOM).timeline_obj
+    timeline.listener.on_update([sdk.TimelineDiff.RESET(values=[item("$1", body="typo", timestamp=1, edit=edit)])])
+    await settle()
+
+    [message] = await backend.fetch_messages(ROOM, limit=1)
+    assert (message.id, message.content, message.is_edited) == ("$1", "fixed", True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "direct, extra_members, channel_type",
+    [(False, 0, "private"), (True, 0, "direct"), (True, 1, "group")],
+)
+async def test_rooms_in_m_direct_are_dms(client, tmp_path, direct, extra_members, channel_type):
+    room = client.get_room(ROOM)
+    room.direct = direct
+    room.members.update({f"@guest{index}:example.org": sdk.MembershipState.JOIN() for index in range(extra_members)})
+    room.members["@alice:example.org"] = sdk.MembershipState.JOIN()
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+
+    channel = await backend.fetch_channel(ROOM)
+    # Joined members only: the bot, Alice, and any guests, not the member who left.
+    assert (channel.channel_type.value, channel.member_count) == (channel_type, 2 + extra_members)
+
+    room.timeline_obj.listener.on_update([sdk.TimelineDiff.RESET(values=[item("$dm", body="/help")])])
+    await settle()
+    [message] = await backend.fetch_messages(ROOM, limit=1)
+    assert message.is_dm == direct

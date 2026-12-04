@@ -1,11 +1,17 @@
-"""Matrix backend implementation using matrix-nio."""
+"""Matrix backend implementation using matrix-sdk-python."""
 
 import asyncio
 import html
+import json
+import os
 import re
+import time
+import urllib.error
+import urllib.request
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from logging import getLogger
+from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import quote, unquote
 
@@ -34,6 +40,82 @@ from .user import MatrixUser
 __all__ = ("MATRIX_CAPABILITIES", "MatrixBackend")
 
 _log = getLogger(__name__)
+
+
+def _diff_items(diff: Any) -> list[Any]:
+    if hasattr(diff, "values"):
+        return list(diff.values)
+    if hasattr(diff, "value"):
+        return [diff.value]
+    return []
+
+
+def _apply_diff(items: list[Any], diff: Any) -> None:
+    """Apply one timeline VectorDiff to a local copy of the timeline."""
+    kind = type(diff).__name__.rpartition(".")[2]
+    if kind == "APPEND":
+        items.extend(diff.values)
+    elif kind == "CLEAR":
+        items.clear()
+    elif kind == "INSERT":
+        items.insert(diff.index, diff.value)
+    elif kind == "POP_BACK":
+        items.pop()
+    elif kind == "POP_FRONT":
+        items.pop(0)
+    elif kind == "PUSH_BACK":
+        items.append(diff.value)
+    elif kind == "PUSH_FRONT":
+        items.insert(0, diff.value)
+    elif kind == "REMOVE":
+        del items[diff.index]
+    elif kind == "RESET":
+        items[:] = diff.values
+    elif kind == "SET":
+        items[diff.index] = diff.value
+    elif kind == "TRUNCATE":
+        del items[diff.length :]
+
+
+def _event_json(item: Any) -> tuple[Any, dict] | None:
+    """Return the timeline event and its decrypted JSON, once the server has echoed it."""
+    event = item.as_event()
+    if event is None or not event.is_remote or not event.event_or_transaction_id.is_EVENT_ID():
+        return None
+    info = event.lazy_provider.debug_info()
+    if not info.original_json:
+        return None
+    raw = json.loads(info.original_json)
+    # The timeline keeps the original event's JSON for an edited message, so
+    # take the content of its latest edit, which carries m.new_content.
+    edit = json.loads(info.latest_edit_json).get("content") or {} if info.latest_edit_json else {}
+    if edit.get("m.new_content"):
+        raw["content"] = edit
+    return event, raw
+
+
+class _Listener:
+    """Forward callbacks from matrix-sdk threads to the backend's event loop."""
+
+    def __init__(self, loop: asyncio.AbstractEventLoop, handler, *args):
+        self._loop = loop
+        self._handler = handler
+        self._args = args
+
+    def on_update(self, update: Any) -> None:
+        self._loop.call_soon_threadsafe(self._handler, *self._args, update)
+
+
+class _Room:
+    def __init__(self, room: Any, timeline: Any, encrypted: bool):
+        self.room = room
+        self.timeline = timeline
+        self.encrypted = encrypted
+        self.items: list[Any] = []
+        self.handles: list[Any] = []
+        self.send_lock = asyncio.Lock()
+        self.awaiting_local: list[asyncio.Future] = []
+        self.awaiting_sent: dict[str, asyncio.Future] = {}
 
 
 # A user link in formatted_body, which is how clients mention someone.
@@ -72,10 +154,13 @@ def _plain_lists(content: str) -> str:
 
 
 class MatrixBackend(BackendBase):
-    """Unencrypted Matrix client-server backend.
+    """Matrix client-server backend on matrix-sdk-python, the bindings for matrix-rust-sdk.
 
-    End-to-end encryption is intentionally excluded from this MVP. Attempts to
-    send into a room known to be encrypted fail explicitly.
+    It reads and posts in encrypted and unencrypted rooms. ``store_path`` holds
+    the device's encryption keys and the login session, so restarts reuse the
+    same device. Set ``recovery_key`` to have a new device restore the
+    account's cross-signing identity and sign itself; clients that exclude
+    insecure devices only share room keys with signed devices.
     """
 
     name: ClassVar[str] = "matrix"
@@ -91,8 +176,15 @@ class MatrixBackend(BackendBase):
     config: MatrixConfig = Field(default_factory=MatrixConfig)
 
     _client: Any = PrivateAttr(default=None)
-    _next_batch: str | None = PrivateAttr(default=None)
     _bot_user_id: str | None = PrivateAttr(default=None)
+    _sdk: Any = PrivateAttr(default=None)
+    _loop: Any = PrivateAttr(default=None)
+    _rooms: dict[str, _Room] = PrivateAttr(default_factory=dict)
+    _attaching: set[str] = PrivateAttr(default_factory=set)
+    _sync_handle: Any = PrivateAttr(default=None)
+    _subscribers: list[asyncio.Queue] = PrivateAttr(default_factory=list)
+    _seen: set[str] = PrivateAttr(default_factory=set)
+    _started_ms: int = PrivateAttr(default=0)
 
     @property
     def bot_user_id(self) -> str | None:
@@ -107,54 +199,106 @@ class MatrixBackend(BackendBase):
         return self._bot_user_id.removeprefix("@").partition(":")[0]
 
     async def connect(self) -> None:
-        """Create a matrix-nio client and authenticate it."""
+        """Log in or restore the saved session, then start syncing."""
         try:
-            from nio import AsyncClient
+            import matrix_sdk_python
         except ImportError as exc:
-            raise ImportError("matrix-nio is required for Matrix backend. Install with: pip install matrix-nio") from exc
+            raise ImportError("matrix-sdk-python is required for the Matrix backend. Install with: pip install matrix-sdk-python") from exc
 
         if not self.config.homeserver:
             raise ValueError("homeserver is required in MatrixConfig")
         if not self.config.user_id:
             raise ValueError("user_id is required in MatrixConfig")
+        if not self.config.store_path:
+            raise ValueError("store_path is required in MatrixConfig")
 
-        self._client = AsyncClient(
-            self.config.homeserver,
-            self.config.user_id,
-            device_id=self.config.device_id or "",
-            store_path=self.config.store_path or "",
+        # The bindings are generated at build time, so type checkers cannot see their members.
+        sdk: Any = matrix_sdk_python
+        self._sdk = sdk
+        self._loop = asyncio.get_running_loop()
+        store = Path(self.config.store_path).expanduser()
+        store.mkdir(parents=True, exist_ok=True)
+        os.chmod(store, 0o700)
+        self._client = await (
+            sdk.ClientBuilder()
+            .homeserver_url(self.config.homeserver)
+            .session_paths(str(store / "data"), str(store / "cache"))
+            .auto_enable_cross_signing(True)
+            .auto_enable_backups(True)
+            .build()
         )
+        await self._login(store / "session.json")
+        await self._client.sync_once_v2(sdk.SyncSettingsV2(timeout_ms=0))
+        await self._verify_device()
 
+        self._bot_user_id = self._client.user_id()
+        self._started_ms = int(time.time() * 1000)
+        for room in self._client.rooms():
+            await self._attach(room)
+        self._sync_handle = self._client.sync_v2(
+            sdk.SyncSettingsV2(timeout_ms=self.config.sync_timeout),
+            _Listener(self._loop, self._on_sync),
+        )
+        self.connected = True
+
+    async def _login(self, session_file: Path) -> None:
+        sdk = self._sdk
+        if session_file.exists():
+            saved = json.loads(session_file.read_text())
+            saved["sliding_sync_version"] = sdk.SlidingSyncVersion[saved["sliding_sync_version"]]
+            await self._client.restore_session(sdk.Session(**saved))
+            return
         if self.config.access_token_str:
             if not self.config.device_id:
                 raise ValueError("device_id is required when using access_token")
-            self._client.restore_login(
-                self.config.user_id,
-                self.config.device_id,
-                self.config.access_token_str,
+            session = sdk.Session(
+                access_token=self.config.access_token_str,
+                refresh_token=None,
+                user_id=self.config.user_id,
+                device_id=self.config.device_id,
+                homeserver_url=self.config.homeserver,
+                oauth_data=None,
+                sliding_sync_version=sdk.SlidingSyncVersion.NONE,
             )
+            await self._client.restore_session(session)
         elif self.config.password_str:
-            response = await self._client.login(
-                self.config.password_str,
-                device_name=self.config.device_name,
-            )
-            self._raise_for_error(response, "Matrix login failed")
+            await self._client.login(self.config.user_id, self.config.password_str, self.config.device_name, self.config.device_id or None)
         else:
             raise ValueError("access_token or password is required in MatrixConfig")
 
-        response = await self._client.sync(timeout=0, full_state=True)
-        self._raise_for_error(response, "Initial Matrix sync failed")
-        self._next_batch = getattr(response, "next_batch", None)
-        self._bot_user_id = getattr(self._client, "user_id", None) or self.config.user_id
-        self._cache_nio_rooms()
-        self.connected = True
+        session = self._client.session()
+        saved = {
+            "access_token": session.access_token,
+            "refresh_token": session.refresh_token,
+            "user_id": session.user_id,
+            "device_id": session.device_id,
+            "homeserver_url": session.homeserver_url,
+            "oauth_data": session.oauth_data,
+            "sliding_sync_version": session.sliding_sync_version.name,
+        }
+        session_file.touch(mode=0o600)
+        session_file.write_text(json.dumps(saved))
+
+    async def _verify_device(self) -> None:
+        encryption = self._client.encryption()
+        await encryption.wait_for_e2ee_initialization_tasks()
+        if encryption.verification_state() == self._sdk.VerificationState.VERIFIED:
+            return
+        if self.config.recovery_key_str:
+            await encryption.recover(self.config.recovery_key_str)
+        if encryption.verification_state() != self._sdk.VerificationState.VERIFIED:
+            _log.warning("Matrix device %s is not cross-signed; encrypted rooms may not share keys with it", self._client.device_id())
 
     async def disconnect(self) -> None:
-        """Close the Matrix HTTP session."""
-        if self._client is not None:
-            await self._client.close()
+        """Stop syncing and drop the room listeners."""
+        if self._sync_handle is not None:
+            self._sync_handle.cancel()
+        for state in self._rooms.values():
+            for handle in state.handles:
+                handle.cancel()
+        self._sync_handle = None
+        self._rooms = {}
         self._client = None
-        self._next_batch = None
         self._bot_user_id = None
         self.connected = False
 
@@ -163,35 +307,120 @@ class MatrixBackend(BackendBase):
             raise ConnectionError("Not connected to Matrix. Call connect() first.")
 
     @staticmethod
-    def _raise_for_error(response: Any, prefix: str) -> None:
-        if response.__class__.__name__.endswith("Error"):
-            message = getattr(response, "message", None) or repr(response)
-            raise RuntimeError(f"{prefix}: {message}")
-
-    @staticmethod
     def _source(value: Any) -> dict:
         if isinstance(value, dict):
             return value
         source = getattr(value, "source", None)
         return source if isinstance(source, dict) else {}
 
-    def _room_from_nio(self, room: Any) -> MatrixChannel:
-        room_id = getattr(room, "room_id", "")
+    async def _attach(self, room: Any) -> _Room:
+        room_id = room.id()
+        if room_id in self._rooms:
+            return self._rooms[room_id]
+        state = _Room(room, await room.timeline(), await room.is_encrypted())
+        self._rooms[room_id] = state
+        # Describe the room before listening, so its first messages carry its type.
+        await self._describe(state)
+        # Dropping a TaskHandle cancels its listener, so keep them for the life of the room.
+        state.handles.append(await state.timeline.add_listener(_Listener(self._loop, self._on_timeline, room_id)))
+        state.handles.append(await room.subscribe_to_send_queue_updates(_Listener(self._loop, self._on_send_queue, room_id)))
+        return state
+
+    def _on_sync(self, response: Any) -> None:
+        for room_id in response.rooms.joined:
+            if room_id not in self._rooms and room_id not in self._attaching:
+                room = self._client.get_room(room_id)
+                if room is not None:
+                    self._attaching.add(room_id)
+                    task = asyncio.ensure_future(self._attach(room))
+                    task.add_done_callback(lambda _, room_id=room_id: self._attaching.discard(room_id))
+
+    def _on_timeline(self, room_id: str, diffs: list[Any]) -> None:
+        state = self._rooms.get(room_id)
+        if state is None:
+            return
+        for diff in diffs:
+            _apply_diff(state.items, diff)
+            for item in _diff_items(diff):
+                self._publish(room_id, item)
+
+    def _publish(self, room_id: str, item: Any) -> None:
+        found = _event_json(item)
+        if found is None:
+            return
+        event, raw = found
+        # An event that fails to decrypt arrives as m.room.encrypted and is
+        # replaced in the timeline once its key arrives, so only mark it seen
+        # after it parses as a message.
+        if raw.get("event_id") in self._seen or event.timestamp < self._started_ms:
+            return
+        message = self._parse_message_event(raw, room_id)
+        if message is None:
+            return
+        self._seen.add(message.id)
+        for queue in self._subscribers:
+            queue.put_nowait(message)
+
+    def _on_send_queue(self, room_id: str, update: Any) -> None:
+        state = self._rooms.get(room_id)
+        if state is None:
+            return
+        if update.is_NEW_LOCAL_EVENT() and state.awaiting_local:
+            state.awaiting_sent[update.transaction_id] = state.awaiting_local.pop(0)
+        elif update.is_SENT_EVENT():
+            future = state.awaiting_sent.pop(update.transaction_id, None)
+            if future is not None and not future.done():
+                future.set_result(update.event_id)
+        elif update.is_SEND_ERROR():
+            future = state.awaiting_sent.pop(update.transaction_id, None)
+            if future is not None and not future.done():
+                future.set_exception(RuntimeError(f"Matrix send failed: {update.error}"))
+
+    async def _describe(self, state: _Room) -> MatrixChannel:
+        """Build and cache the room's channel, counting members from the local store.
+
+        A room is a DM when the account lists it in m.direct, which Element
+        does when the bot accepts a direct chat. The room summary's member
+        counts read 0 on matrix.org, so joined members are counted instead.
+        """
+        room = state.room
+        members = await room.members_no_sync()
+        joined = 0
+        while chunk := members.next_chunk(100):
+            joined += sum(1 for member in chunk if member.membership.is_JOIN())
+        if not await room.is_direct():
+            channel_type = ChannelType.PRIVATE
+        else:
+            channel_type = ChannelType.GROUP if joined > 2 else ChannelType.DIRECT
         channel = MatrixChannel(
-            id=room_id,
-            name=getattr(room, "display_name", None) or getattr(room, "name", None) or room_id,
-            topic=getattr(room, "topic", None) or "",
-            canonical_alias=getattr(room, "canonical_alias", None) or "",
-            encrypted=bool(getattr(room, "encrypted", False)),
-            member_count=len(getattr(room, "users", {}) or {}),
-            channel_type=ChannelType.PRIVATE,
+            id=room.id(),
+            name=room.display_name() or room.id(),
+            topic=room.topic() or "",
+            canonical_alias=room.canonical_alias() or "",
+            encrypted=state.encrypted,
+            member_count=joined,
+            channel_type=channel_type,
         )
+        self.channels.add(channel)
         return channel
 
-    def _cache_nio_rooms(self) -> None:
-        for room in (getattr(self._client, "rooms", {}) or {}).values():
-            channel = self._room_from_nio(room)
-            self.channels.add(channel)
+    def _room_channel(self, room_id: str) -> MatrixChannel:
+        """Return the cached channel for a room, which carries its type, or a bare one."""
+        cached = self.channels.get_by_id(room_id)
+        return cached if isinstance(cached, MatrixChannel) else MatrixChannel(id=room_id, name=room_id)
+
+    async def _room_state(self, channel: str | Channel) -> _Room:
+        room_id = await self._resolve_channel_id(channel)
+        if room_id.startswith("#"):
+            resolved = await self._client.resolve_room_alias(room_id)
+            room_id = resolved.room_id if resolved else room_id
+        state = self._rooms.get(room_id)
+        if state is None:
+            room = self._client.get_room(room_id)
+            if room is None:
+                raise ValueError(f"Not joined to Matrix room {room_id}")
+            state = await self._attach(room)
+        return state
 
     async def fetch_user(
         self,
@@ -216,18 +445,12 @@ class MatrixBackend(BackendBase):
             return cached if isinstance(cached, MatrixUser) else MatrixUser.model_validate(cached.model_dump())
         if not id:
             return None
-
-        response = await self._client.get_profile(id)
-        if response.__class__.__name__.endswith("Error"):
+        try:
+            profile = await self._client.get_profile(id)
+        except Exception:  # noqa: BLE001
             return None
-        display_name = getattr(response, "displayname", None) or id
-        user = MatrixUser(
-            id=id,
-            name=display_name,
-            display_name=display_name,
-            handle=id,
-            avatar_mxc=getattr(response, "avatar_url", None) or "",
-        )
+        display_name = profile.display_name or id
+        user = MatrixUser(id=id, name=display_name, display_name=display_name, handle=id, avatar_mxc=profile.avatar_url or "")
         self.users.add(user)
         return user
 
@@ -238,7 +461,7 @@ class MatrixBackend(BackendBase):
         id: str | None = None,
         name: str | None = None,
     ) -> MatrixChannel | None:
-        """Fetch a joined Matrix room by room ID, alias, or cached name."""
+        """Fetch a joined Matrix room by room ID, alias, or name."""
         self._ensure_connected()
         if isinstance(identifier, MatrixChannel):
             return identifier
@@ -246,31 +469,12 @@ class MatrixBackend(BackendBase):
             id = str(identifier.id)
         elif isinstance(identifier, str) and not id:
             id = identifier
-
-        if name:
-            cached = self.channels.lookup(name=name)
-            if cached:
-                return cached if isinstance(cached, MatrixChannel) else MatrixChannel.model_validate(cached.model_dump())
         if id:
-            cached = self.channels.get_by_id(id)
-            if cached:
-                return cached if isinstance(cached, MatrixChannel) else MatrixChannel.model_validate(cached.model_dump())
-
-        if id and id.startswith("#"):
-            response = await self._client.room_resolve_alias(id)
-            if response.__class__.__name__.endswith("Error"):
+            try:
+                return await self._describe(await self._room_state(id))
+            except ValueError:
                 return None
-            id = getattr(response, "room_id", None)
-        if id:
-            room = (getattr(self._client, "rooms", {}) or {}).get(id)
-            if room is None:
-                return None
-            channel = self._room_from_nio(room)
-            self.channels.add(channel)
-            return channel
-
         if name:
-            self._cache_nio_rooms()
             cached = self.channels.lookup(name=name)
             return cached if isinstance(cached, MatrixChannel) else None
         return None
@@ -279,16 +483,11 @@ class MatrixBackend(BackendBase):
         """Return whether ``user`` has joined a room."""
         self._ensure_connected()
         user_id = user.id if isinstance(user, User) else user
-        room_id = await self._resolve_channel_id(channel)
-        if room_id.startswith("#"):
-            room = await self.fetch_channel(id=room_id)
-            if room is None:
-                return False
-            room_id = room.id
-        response = await self._client.joined_members(room_id)
-        if response.__class__.__name__.endswith("Error"):
+        try:
+            member = await (await self._room_state(channel)).room.member(user_id)
+        except Exception:  # noqa: BLE001
             return False
-        return any(member.user_id == user_id for member in response.members)
+        return member.membership.is_JOIN()
 
     def _parse_message_event(self, event: Any, room_id: str) -> MatrixMessage | None:
         source = self._source(event)
@@ -326,7 +525,7 @@ class MatrixBackend(BackendBase):
             mention_texts={user.id: mention_texts[user.id] for user in mentions if mention_texts.get(user.id)},
             author=MatrixUser(id=sender, name=sender, handle=sender) if sender else None,
             mentions=mentions,
-            channel=MatrixChannel(id=room_id, name=room_id),
+            channel=self._room_channel(room_id),
             thread=Thread(id=thread_id) if thread_id else None,
             reference=(MessageReference(message_id=reply_event_id, channel_id=room_id) if reply_event_id else None),
             message_type=MessageType.REPLY if reply_event_id else MessageType.DEFAULT,
@@ -347,43 +546,24 @@ class MatrixBackend(BackendBase):
         before: str | Message | datetime | None = None,
         after: str | Message | datetime | None = None,
     ) -> list[Message]:
-        """Fetch recent unencrypted room messages, newest first."""
+        """Fetch recent room messages, decrypted, newest first."""
         self._ensure_connected()
-        from nio import MessageDirection
-
-        room_id = await self._resolve_channel_id(channel)
-
-        # Page backwards until enough messages satisfy the requested range;
-        # one chunk is not enough once before/after bounds filter most of it away.
-        # The first request has no from token, so the server starts at the newest
-        # event. A sync token can be older than that: matrix.org has returned
-        # initial syncs that end days before the room's latest message.
-        raw: list[Message] = []
-        filtered: list[Message] = []
-        start: str | None = None
+        state = await self._room_state(channel)
+        room_id = state.room.id()
+        at_start = False
         while True:
-            response = await self._client.room_messages(
-                room_id,
-                start=start,
-                direction=MessageDirection.back,
-                limit=max(limit, 1),
-            )
-            self._raise_for_error(response, "Matrix message history failed")
-            chunk = getattr(response, "chunk", [])
-            for event in chunk:
-                message = self._parse_message_event(event, room_id)
+            messages: list[Message] = []
+            for item in reversed(state.items):
+                found = _event_json(item)
+                message = self._parse_message_event(found[1], room_id) if found else None
                 if message is not None:
-                    raw.append(message)
-            filtered = self._filter_message_bounds(raw, before, after)
-            if len(filtered) >= limit:
-                break
-            # No pagination token, no events, or a token that does not advance
-            # means the room history is exhausted.
-            end = getattr(response, "end", None)
-            if not chunk or not end or end == start:
-                break
-            start = end
-        return filtered[:limit]
+                    messages.append(message)
+            filtered = self._filter_message_bounds(messages, before, after)
+            if len(filtered) >= limit or at_start:
+                return filtered[:limit]
+            at_start = await state.timeline.paginate_backwards(max(limit, 1))
+            # Let the timeline listener apply the page before reading the items again.
+            await asyncio.sleep(0)
 
     @staticmethod
     def _filter_message_bounds(
@@ -444,13 +624,6 @@ class MatrixBackend(BackendBase):
             content,
         )
 
-    def _ensure_unencrypted(self, room_id: str) -> None:
-        cached = self.channels.get_by_id(room_id)
-        room = (getattr(self._client, "rooms", {}) or {}).get(room_id)
-        encrypted = bool(getattr(cached, "encrypted", False) or getattr(room, "encrypted", False))
-        if encrypted:
-            raise NotImplementedError("MatrixBackend MVP does not support end-to-end encrypted rooms")
-
     def _message_content(self, content: str, formatted: bool = True) -> dict:
         # Content with no tags or entities is plain text; as HTML its newlines would collapse.
         if not formatted or not _HTML_MARKUP.search(content):
@@ -469,43 +642,50 @@ class MatrixBackend(BackendBase):
             payload["m.mentions"] = {"user_ids": user_ids}
         return payload
 
-    async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> MatrixMessage:
-        """Send an HTML-formatted Matrix room message."""
-        self._ensure_connected()
-        room_id = await self._resolve_channel_id(channel)
-        self._ensure_unencrypted(room_id)
-        payload = self._message_content(content, kwargs.pop("formatted", True))
+    def _content(self, content: str, formatted: bool) -> Any:
+        payload = self._message_content(content, formatted)
+        sdk = self._sdk
+        if "formatted_body" not in payload:
+            return sdk.message_event_content_new(sdk.MessageType.TEXT(sdk.TextMessageContent(body=payload["body"], formatted=None)))
+        message = sdk.message_event_content_from_html(payload["body"], payload["formatted_body"])
+        return message.with_mentions(sdk.Mentions(user_ids=(payload.get("m.mentions") or {}).get("user_ids", []), room=False))
 
+    async def _send(self, state: _Room, send) -> str:
+        """Run a send and wait for the server's event ID from the room's send queue."""
+        async with state.send_lock:
+            future = self._loop.create_future()
+            state.awaiting_local.append(future)
+            try:
+                await send()
+                return await asyncio.wait_for(future, timeout=60)
+            finally:
+                if future in state.awaiting_local:
+                    state.awaiting_local.remove(future)
+
+    async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> MatrixMessage:
+        """Send a message, as HTML when it has markup, encrypted when the room is."""
+        self._ensure_connected()
+        state = await self._room_state(channel)
+        payload = self._message_content(content, kwargs.pop("formatted", True))
+        message = self._content(content, "formatted_body" in payload)
         thread_id = self._extract_thread_id(kwargs.pop("thread", None)) or kwargs.pop("thread_id", None)
         reply_id = self._extract_reply_to_id(kwargs.pop("reply_to", None))
-        if thread_id:
-            payload["m.relates_to"] = {
-                "rel_type": "m.thread",
-                "event_id": thread_id,
-                "is_falling_back": True,
-                "m.in_reply_to": {"event_id": reply_id or thread_id},
-            }
-        elif reply_id:
-            payload["m.relates_to"] = {"m.in_reply_to": {"event_id": reply_id}}
-
-        response = await self._client.room_send(
-            room_id=room_id,
-            message_type="m.room.message",
-            content=payload,
-            **kwargs,
-        )
-        self._raise_for_error(response, "Matrix send failed")
-        event_id = getattr(response, "event_id", "")
+        # A reply to a threaded event stays in its thread.
+        target = reply_id or thread_id
+        if target:
+            event_id = await self._send(state, lambda: state.timeline.send_reply(message, target))
+        else:
+            event_id = await self._send(state, lambda: state.timeline.send(message))
+        room_id = state.room.id()
         return MatrixMessage(
             id=event_id,
             content=payload["body"],
             formatted_content=payload.get("formatted_body", ""),
             author=MatrixUser(id=self._bot_user_id or self.config.user_id),
-            channel=MatrixChannel(id=room_id, name=room_id),
+            channel=self._room_channel(room_id),
             thread=Thread(id=thread_id) if thread_id else None,
             reference=(MessageReference(message_id=reply_id, channel_id=room_id) if reply_id else None),
             message_type=MessageType.REPLY if reply_id else MessageType.DEFAULT,
-            relates_to=payload.get("m.relates_to", {}),
             backend="matrix",
         )
 
@@ -516,36 +696,23 @@ class MatrixBackend(BackendBase):
         channel: str | Channel | None = None,
         **kwargs: Any,
     ) -> MatrixMessage:
-        """Replace a Matrix room message using an m.replace relation."""
+        """Replace a message's content, encrypted when the room is."""
         self._ensure_connected()
         room_id, event_id = await self._resolve_message_id(message, channel)
-        self._ensure_unencrypted(room_id)
-        new_content = self._message_content(content, kwargs.pop("formatted", True))
-        payload = {
-            "msgtype": "m.text",
-            "body": f"* {new_content['body']}",
-            "m.new_content": new_content,
-            "m.relates_to": {"rel_type": "m.replace", "event_id": event_id},
-        }
-        response = await self._client.room_send(
-            room_id=room_id,
-            message_type="m.room.message",
-            content=payload,
-            **kwargs,
-        )
-        self._raise_for_error(response, "Matrix edit failed")
+        state = await self._room_state(room_id)
+        payload = self._message_content(content, kwargs.pop("formatted", True))
+        replacement_id = await self._send(state, lambda: state.room.edit(event_id, self._content(content, "formatted_body" in payload)))
         # Report the original event, not the m.replace event: redacting the
         # replacement would only drop the edit and leave the original visible.
-        # The replacement is kept on the message for callers that need it.
         return MatrixMessage(
             id=event_id,
-            replacement_event_id=getattr(response, "event_id", ""),
-            content=new_content["body"],
-            formatted_content=new_content.get("formatted_body", ""),
+            replacement_event_id=replacement_id,
+            content=payload["body"],
+            formatted_content=payload.get("formatted_body", ""),
             author=MatrixUser(id=self._bot_user_id or self.config.user_id),
-            channel=MatrixChannel(id=room_id, name=room_id),
+            channel=self._room_channel(room_id),
             is_edited=True,
-            relates_to=payload["m.relates_to"],
+            relates_to={"rel_type": "m.replace", "event_id": event_id},
             backend="matrix",
         )
 
@@ -557,8 +724,8 @@ class MatrixBackend(BackendBase):
         """Redact a Matrix event."""
         self._ensure_connected()
         room_id, event_id = await self._resolve_message_id(message, channel)
-        response = await self._client.room_redact(room_id, event_id)
-        self._raise_for_error(response, "Matrix redaction failed")
+        state = await self._room_state(room_id)
+        await state.room.redact(event_id, None)
 
     async def get_bot_info(self) -> MatrixUser | None:
         """Return authenticated Matrix user profile."""
@@ -566,21 +733,38 @@ class MatrixBackend(BackendBase):
             return None
         return await self.fetch_user(id=self._bot_user_id)
 
+    async def _presence_request(self, method: str, user_id: str, body: dict | None = None) -> dict:
+        """Call the presence endpoint with the session's token; matrix-sdk-python has no presence API."""
+        session = self._client.session()
+        request = urllib.request.Request(
+            f"{session.homeserver_url.rstrip('/')}/_matrix/client/v3/presence/{quote(user_id, safe='')}/status",
+            data=json.dumps(body).encode() if body is not None else None,
+            headers={"Authorization": f"Bearer {session.access_token}", "Content-Type": "application/json"},
+            method=method,
+        )
+
+        def call() -> dict:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read() or b"{}")
+
+        return await asyncio.to_thread(call)
+
     async def get_presence(self, user: str | User) -> MatrixPresence | None:
         """Fetch Matrix presence for a user."""
         self._ensure_connected()
         user_id = await self._resolve_user_id(user)
-        response = await self._client.get_presence(user_id)
-        if response.__class__.__name__.endswith("Error"):
+        try:
+            response = await self._presence_request("GET", user_id)
+        except (urllib.error.URLError, ValueError):
             return None
-        state = MatrixPresenceState(getattr(response, "presence", "offline"))
+        state = MatrixPresenceState(response.get("presence", "offline"))
         return MatrixPresence(
             user=MatrixUser(id=user_id),
             status=state.generic,
-            status_text=getattr(response, "status_msg", None) or "",
+            status_text=response.get("status_msg") or "",
             matrix_presence=state,
-            currently_active=bool(getattr(response, "currently_active", False)),
-            last_active_ago=getattr(response, "last_active_ago", None) or 0,
+            currently_active=bool(response.get("currently_active", False)),
+            last_active_ago=response.get("last_active_ago") or 0,
         )
 
     async def set_presence(
@@ -600,17 +784,11 @@ class MatrixBackend(BackendBase):
         }.get(status, status)
         if state not in {item.value for item in MatrixPresenceState}:
             raise ValueError(f"Unsupported Matrix presence: {status}")
-        response = await self._client.set_presence(state, status_msg=status_text)
-        self._raise_for_error(response, "Matrix presence update failed")
-
-    @staticmethod
-    def _sync_room_events(response: Any):
-        rooms = getattr(response, "rooms", None)
-        joined = getattr(rooms, "join", {}) if rooms is not None else {}
-        for room_id, room_info in (joined or {}).items():
-            timeline = getattr(room_info, "timeline", None)
-            for event in getattr(timeline, "events", []) or []:
-                yield room_id, event
+        body = {"presence": state} if status_text is None else {"presence": state, "status_msg": status_text}
+        try:
+            await self._presence_request("PUT", self._bot_user_id or self.config.user_id, body)
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Matrix presence update failed: {exc}") from exc
 
     async def stream_messages(
         self,
@@ -618,32 +796,23 @@ class MatrixBackend(BackendBase):
         skip_own: bool = True,
         skip_history: bool = True,
     ) -> AsyncIterator[MatrixMessage]:
-        """Stream Matrix timeline events via /sync long polling."""
+        """Yield new room messages, decrypted, as the sync delivers them."""
         self._ensure_connected()
-        channel_id = await self._resolve_channel_id(channel) if channel is not None else None
-        since = self._next_batch if skip_history else None
-
-        while True:
-            try:
-                response = await self._client.sync(
-                    timeout=self.config.sync_timeout,
-                    since=since,
-                    full_state=False,
-                )
-                self._raise_for_error(response, "Matrix sync failed")
-                since = getattr(response, "next_batch", None) or since
-                self._next_batch = since
-                for room_id, event in self._sync_room_events(response):
-                    if channel_id and room_id != channel_id:
-                        continue
-                    message = self._parse_message_event(event, room_id)
-                    if message is None:
-                        continue
-                    if skip_own and message.author_id == self._bot_user_id:
-                        continue
-                    yield message
-            except asyncio.CancelledError:
-                return
+        channel_id = (await self._room_state(channel)).room.id() if channel is not None else None
+        queue: asyncio.Queue = asyncio.Queue()
+        self._subscribers.append(queue)
+        try:
+            while True:
+                message = await queue.get()
+                if channel_id and message.channel_id != channel_id:
+                    continue
+                if skip_own and message.author_id == self._bot_user_id:
+                    continue
+                yield message
+        except asyncio.CancelledError:
+            return
+        finally:
+            self._subscribers.remove(queue)
 
     async def listen_for_messages(
         self,

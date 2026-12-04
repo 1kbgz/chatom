@@ -124,20 +124,6 @@ async def test_zulip_checks_stream_subscribers_and_dm_recipients():
 
 
 @pytest.mark.asyncio
-async def test_matrix_checks_joined_members():
-    pytest.importorskip("nio")
-    from chatom.matrix import MatrixBackend, MatrixConfig
-
-    backend = MatrixBackend(config=MatrixConfig(homeserver="https://matrix.example.com", user_id="@bot:example.com", access_token="x"))
-    backend.connected = True
-    backend._client = MagicMock()
-    backend._client.joined_members = AsyncMock(return_value=SimpleNamespace(members=[SimpleNamespace(user_id="@tim:example.com")]))
-    assert await backend.is_channel_member("!room:example.com", User(id="@tim:example.com"))
-    assert not await backend.is_channel_member("!room:example.com", "@eve:example.com")
-    backend._client.joined_members.assert_called_with("!room:example.com")
-
-
-@pytest.mark.asyncio
 async def test_irc_asks_the_server_for_names():
     import asyncio
 

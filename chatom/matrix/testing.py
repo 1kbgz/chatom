@@ -31,7 +31,7 @@ class MockMatrixBackend(MatrixBackend):
     _message_counter: int = PrivateAttr(default=0)
 
     async def connect(self) -> None:
-        """Connect without network access or matrix-nio."""
+        """Connect without network access."""
         self.connected = True
         self._bot_user_id = self.config.user_id or "@chatom:example.org"
 
@@ -194,9 +194,6 @@ class MockMatrixBackend(MatrixBackend):
     async def _send_message(self, channel: str | Channel, content: str, **kwargs: Any) -> MatrixMessage:
         self._ensure_connected()
         channel_id = await self._resolve_channel_id(channel)
-        room = self._mock_channels.get(channel_id)
-        if room and room.encrypted:
-            raise NotImplementedError("MatrixBackend MVP does not support end-to-end encrypted rooms")
         thread_id = self._extract_thread_id(kwargs.pop("thread", None)) or kwargs.pop("thread_id", None)
         reply_id = self._extract_reply_to_id(kwargs.pop("reply_to", None))
         formatted = kwargs.pop("formatted", True)
