@@ -114,6 +114,7 @@ class TelegramBackend(BackendBase):
         """
         try:
             from telegram import Bot
+            from telegram.request import HTTPXRequest
         except ImportError:
             raise ImportError("python-telegram-bot is required for Telegram backend. Install with: pip install python-telegram-bot")
 
@@ -121,7 +122,17 @@ class TelegramBackend(BackendBase):
         if not token:
             raise ValueError("bot_token is required in TelegramConfig")
 
-        self._bot = Bot(token=token)
+        request = HTTPXRequest(
+            connect_timeout=self.config.connect_timeout,
+            read_timeout=self.config.read_timeout,
+            write_timeout=self.config.write_timeout,
+            pool_timeout=self.config.pool_timeout,
+        )
+        api_url = self.config.api_url.rstrip("/")
+        if api_url:
+            self._bot = Bot(token=token, request=request, base_url=f"{api_url}/bot", base_file_url=f"{api_url}/file/bot")
+        else:
+            self._bot = Bot(token=token, request=request)
         await self._bot.initialize()
 
         # Verify credentials with getMe
