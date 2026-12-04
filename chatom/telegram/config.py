@@ -15,8 +15,8 @@ class TelegramConfig(BackendConfig):
 
     Attributes:
         bot_token: The Telegram Bot API token (from @BotFather).
-        api_url: Custom Telegram Bot API URL (for local API servers).
-        timeout: HTTP request timeout in seconds.
+        api_url: Base URL of a local Bot API server, such as
+            ``http://localhost:8081``. Empty uses api.telegram.org.
         connect_timeout: Connection timeout in seconds.
         read_timeout: Read timeout in seconds.
         write_timeout: Write timeout in seconds.
