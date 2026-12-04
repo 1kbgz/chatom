@@ -455,6 +455,12 @@ class IRCBackend(BackendBase):
             nicks = await self._channel_names(channel)
         return [self.users.get_by_id(nick) or IRCUser(id=nick, name=nick, handle=nick, nickname=nick) for nick in sorted(nicks, key=str.casefold)]
 
+    async def create_dm(self, users: list[str | User]) -> str | None:
+        """Return the nick to message, which is how IRC addresses a direct message."""
+        if len(users) != 1:
+            raise ValueError("IRC direct messages have exactly one other user")
+        return await self._resolve_user_id(users[0])
+
     async def fetch_messages(
         self,
         channel: str | Channel,
