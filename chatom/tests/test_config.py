@@ -224,6 +224,16 @@ class TestSymphonyConfig:
         config = SymphonyConfig(bot_private_key_content=SecretStr("private-key-content"))
         assert config.bot_private_key_str == "private-key-content"
 
+    def test_bot_private_key_content_reads_a_path(self, tmp_path):
+        """A path given as the key content is read, so one setting takes either."""
+        pem = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n"
+        key_file = tmp_path / "bot.pem"
+        key_file.write_text(pem)
+        assert SymphonyConfig(bot_private_key_content=str(key_file)).bot_private_key_str == pem
+        assert SymphonyConfig(bot_private_key_content=pem).bot_private_key_str == pem
+        missing = str(tmp_path / "missing.pem")
+        assert SymphonyConfig(bot_private_key_content=missing).bot_private_key_str == missing
+
     def test_bot_private_key_str_none(self):
         """Test bot_private_key_str returns None when not set."""
         config = SymphonyConfig()
