@@ -96,6 +96,20 @@ def test_html_body_fallback_keeps_line_and_paragraph_breaks():
     assert "m.mentions" not in content
 
 
+def test_html_body_fallback_numbers_nests_and_separates_lists():
+    content = MatrixBackend()._message_content("<b>Steps</b><ol><li>one<ul><li>a</li><li>b</li></ul></li><li>two</li></ol><b>After</b>")
+
+    assert content["body"] == "Steps\n1. one\n  - a\n  - b\n2. two\n\nAfter"
+
+
+def test_html_body_fallback_keeps_table_cells_apart():
+    content = MatrixBackend()._message_content(
+        "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"
+    )
+
+    assert content["body"] == "A | B\n1 | 2"
+
+
 @pytest.fixture
 def backend():
     result = MockMatrixBackend(

@@ -43,6 +43,32 @@ _MATRIX_PILL = re.compile(r'<a href="https://matrix\.to/#/(@[^"<?]+)[^"]*">(.*?)
 
 # An HTML tag or character reference, which marks content as HTML rather than plain text.
 _HTML_MARKUP = re.compile(r"</?[A-Za-z][^>]*>|&(?:#\d+|#x[0-9A-Fa-f]+|[A-Za-z]+);")
+_LIST_TAG = re.compile(r"<(/?)(ul|ol|li)\b([^>]*)>", re.IGNORECASE)
+
+
+def _plain_lists(content: str) -> str:
+    """Replace list tags with one line per item, numbered in ordered lists and indented when nested."""
+    lists: list[list] = []
+
+    def replace(match: re.Match[str]) -> str:
+        closing, tag, attrs = match.group(1), match.group(2).lower(), match.group(3)
+        if tag == "li":
+            if closing:
+                return ""
+            if not lists:
+                return "\n- "
+            ordered, number = lists[-1]
+            lists[-1][1] += 1
+            return "\n" + "  " * (len(lists) - 1) + (f"{number}. " if ordered else "- ")
+        if closing:
+            if lists:
+                lists.pop()
+            return "" if lists else "\n\n"
+        start = re.search(r'start="(\d+)"', attrs)
+        lists.append([tag == "ol", int(start.group(1)) if start else 1])
+        return ""
+
+    return _LIST_TAG.sub(replace, content)
 
 
 class MatrixBackend(BackendBase):
@@ -384,11 +410,12 @@ class MatrixBackend(BackendBase):
 
     @staticmethod
     def _plain_fallback(content: str) -> str:
-        """Return the text of HTML content, keeping its line and paragraph breaks."""
+        """Return the text of HTML content, keeping its line and paragraph breaks, list items, and table rows."""
         text = re.sub(r"<br\s*/?>", "\n", content, flags=re.IGNORECASE)
-        text = re.sub(r"<li\b[^>]*>", "- ", text, flags=re.IGNORECASE)
-        text = re.sub(r"</li>", "\n", text, flags=re.IGNORECASE)
-        text = re.sub(r"</(?:p|div|blockquote|pre|h[1-6]|ul|ol)>", "\n\n", text, flags=re.IGNORECASE)
+        text = _plain_lists(text)
+        text = re.sub(r"</t[dh]>\s*(?=<t[dh]\b)", " | ", text, flags=re.IGNORECASE)
+        text = re.sub(r"</tr>", "\n", text, flags=re.IGNORECASE)
+        text = re.sub(r"</(?:p|div|blockquote|pre|h[1-6]|table)>", "\n\n", text, flags=re.IGNORECASE)
         text = html.unescape(re.sub(r"<[^>]+>", "", text))
         return re.sub(r"\n{3,}", "\n\n", text).strip()
 
