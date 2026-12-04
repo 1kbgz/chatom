@@ -235,6 +235,12 @@ class ZulipBackend(BackendBase):
                 self.users.add(self._user_from_api(data))
         return [self.users.get_by_id(user_id) or ZulipUser(id=user_id, name="") for user_id in user_ids]
 
+    async def create_dm(self, users: list[str | User]) -> str | None:
+        """Return the DM channel ID for these users; Zulip starts the conversation with its first message."""
+        self._ensure_connected()
+        user_ids = {await self._resolve_user_id(user) for user in users} - {self._bot_user_id}
+        return "dm:" + ",".join(sorted(user_ids))
+
     @staticmethod
     def _topic_thread(channel: ZulipChannel, topic: str) -> Thread:
         return Thread(id=f"{channel.id}:{topic}", name=topic, parent_channel=channel)

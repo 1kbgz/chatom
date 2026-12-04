@@ -171,6 +171,8 @@ class FakeClient:
     def __init__(self, rooms, verified=True):
         self._rooms = {room.id(): room for room in rooms}
         self.encryption_obj = FakeEncryption(verified)
+        self.dm_rooms = {}
+        self.created = []
         self.logins = []
         self.restored = None
         self.sync_handle = FakeHandle()
@@ -217,6 +219,15 @@ class FakeClient:
 
     async def get_profile(self, user_id):
         return type("Profile", (), {"display_name": "Alice", "avatar_url": None})()
+
+    def get_dm_room(self, user_id):
+        return self.dm_rooms.get(user_id)
+
+    async def create_room(self, request):
+        self.created.append(request)
+        room = FakeRoom(f"!dm{len(self.created)}:example.org", direct=True)
+        self._rooms[room.id()] = room
+        return room.id()
 
     async def resolve_room_alias(self, alias):
         return type("Resolved", (), {"room_id": ROOM})() if alias == "#general:example.org" else None
@@ -579,3 +590,20 @@ async def test_channel_members_are_the_joined_members(client, tmp_path):
     members = await backend.fetch_channel_members(ROOM)
     assert sorted((user.id, user.display_name) for user in members) == [("@alice:example.org", "Alice"), (BOT, "Bot")]
     assert await backend.fetch_channel_members("#missing:example.org") == []
+
+
+@pytest.mark.asyncio
+async def test_create_dm_reuses_the_direct_room_or_creates_one(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    client.dm_rooms["@alice:example.org"] = client.get_room(ROOM)
+    assert await backend.create_dm(["@alice:example.org"]) == ROOM
+    assert client.created == []
+
+    room_id = await backend.create_dm(["@bob:example.org"])
+    [request] = client.created
+    assert (request.is_direct, request.is_encrypted, request.invite) == (True, True, ["@bob:example.org"])
+    assert (await backend.fetch_channel(room_id)).is_dm
+
+    group_id = await backend.create_dm(["@bob:example.org", "@carol:example.org"])
+    assert backend.channels.get_by_id(group_id).channel_type.value == "group"

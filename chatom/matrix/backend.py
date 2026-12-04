@@ -750,6 +750,36 @@ class MatrixBackend(BackendBase):
         state = await self._room_state(room_id)
         await state.room.redact(event_id, None)
 
+    async def create_dm(self, users: list[str | User]) -> str | None:
+        """Return the direct room with one user, creating it when there is none.
+
+        Several users always get a new group room. A new room is encrypted and
+        listed in the account's m.direct, as Element creates direct chats; the
+        invited users join when they accept.
+        """
+        self._ensure_connected()
+        user_ids = [await self._resolve_user_id(user) for user in users]
+        if len(user_ids) == 1 and (existing := self._client.get_dm_room(user_ids[0])) is not None:
+            return existing.id()
+        sdk = self._sdk
+        room_id = await self._client.create_room(
+            sdk.CreateRoomParameters(
+                name=None,
+                is_encrypted=True,
+                is_direct=True,
+                visibility=sdk.RoomVisibility.PRIVATE(),
+                preset=sdk.RoomPreset.TRUSTED_PRIVATE_CHAT,
+                invite=user_ids,
+            )
+        )
+        room = self._client.get_room(room_id)
+        if room is not None:
+            await self._attach(room)
+            # m.direct may not have synced back yet, and the invitees have not joined.
+            channel = self._room_channel(room_id)
+            self.channels.add(channel.model_copy(update={"channel_type": ChannelType.GROUP if len(user_ids) > 1 else ChannelType.DIRECT}))
+        return room_id
+
     async def get_bot_info(self) -> MatrixUser | None:
         """Return authenticated Matrix user profile."""
         if not self._bot_user_id:
