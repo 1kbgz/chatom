@@ -52,15 +52,15 @@ Built-in presets are `discord`, `irc`, `matrix`, `slack`, `symphony`, `symphony_
 
 Each preset reads its credentials from the environment:
 
-| Preset     | Environment variables                                                            |
-| ---------- | -------------------------------------------------------------------------------- |
-| `discord`  | `DISCORD_TOKEN`                                                                  |
-| `irc`      | `IRC_SERVER`, `IRC_NICKNAME`, `IRC_PASSWORD`                                     |
-| `matrix`   | `MATRIX_HOMESERVER`, `MATRIX_USER_ID`, `MATRIX_ACCESS_TOKEN`, `MATRIX_DEVICE_ID` |
-| `slack`    | `SLACK_BOT_TOKEN`                                                                |
-| `symphony` | `SYMPHONY_BOT_KEY`                                                               |
-| `telegram` | `TELEGRAM_BOT_TOKEN`                                                             |
-| `zulip`    | `ZULIP_SITE`, `ZULIP_EMAIL`, `ZULIP_API_KEY`                                     |
+| Preset     | Environment variables                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `discord`  | `DISCORD_TOKEN`                                                                                                                             |
+| `irc`      | `IRC_SERVER`, `IRC_NICKNAME`, `IRC_PASSWORD`                                                                                                |
+| `matrix`   | `MATRIX_HOMESERVER`, `MATRIX_USER_ID`, `MATRIX_ACCESS_TOKEN`, `MATRIX_DEVICE_ID`, `MATRIX_STORE_PATH`, and optionally `MATRIX_RECOVERY_KEY` |
+| `slack`    | `SLACK_BOT_TOKEN`                                                                                                                           |
+| `symphony` | `SYMPHONY_BOT_KEY`                                                                                                                          |
+| `telegram` | `TELEGRAM_BOT_TOKEN`                                                                                                                        |
+| `zulip`    | `ZULIP_SITE`, `ZULIP_EMAIL`, `ZULIP_API_KEY`                                                                                                |
 
 `IRC_NICKNAME` defaults to `chatom` and `IRC_PASSWORD` defaults to empty.
 

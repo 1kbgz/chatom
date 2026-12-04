@@ -1,6 +1,6 @@
 # Set up a Matrix bot
 
-Matrix has no separate bot accounts: a bot is an ordinary user. This guide registers that user on matrix.org, gets an access token for it, puts it in an unencrypted room, and checks the connection with Chatom's examples. Any homeserver works the same way; replace `matrix.org` with yours.
+Matrix has no separate bot accounts: a bot is an ordinary user. This guide registers that user on matrix.org, gets an access token for it, puts it in a room, and checks the connection with Chatom's examples. Any homeserver works the same way; replace `matrix.org` with yours.
 
 ## Create the account
 
@@ -28,11 +28,11 @@ curl -s -X POST https://matrix-client.matrix.org/_matrix/client/v3/login \
   }'
 ```
 
-Keep the `access_token` from the response in your secret store, along with the `device_id`. A token from Element's own **Help & About** page also works, but it belongs to that browser session and stops working when you sign out of Element.
+Keep the `access_token` from the response in your secret store, along with the `device_id`. Use a different `device_id` on each machine that runs the bot, since each device keeps its own encryption keys. A token from Element's own **Help & About** page does not work: that device's keys belong to the browser session.
 
-## Put the bot in an unencrypted room
+## Put the bot in a room
 
-Chatom's `MatrixBackend` only works in unencrypted rooms. In Element, signed in as yourself, create a room and switch off **Enable end-to-end encryption** before selecting **Create room**. Encryption cannot be turned off afterward.
+Chatom reads and posts in both encrypted and unencrypted rooms. In Element, signed in as yourself, create a room. In an encrypted room the bot can read only messages whose keys were shared with its device, which normally means messages sent after it joined.
 
 ![Create a private room with encryption switched off](../img/onboarding/matrix/new-room.webp)
 
@@ -51,7 +51,7 @@ Copy the room id from the room's **Settings** → **Advanced**. The examples tak
 ## Connect with Chatom
 
 ```bash
-pip install chatom matrix-nio
+pip install chatom matrix-sdk-python
 ```
 
 ```python
@@ -65,11 +65,16 @@ backend = MatrixBackend(
         user_id="@chatom-bot:matrix.org",
         access_token=os.environ["MATRIX_ACCESS_TOKEN"],
         device_id="CHATOMBOT",
+        store_path=os.path.expanduser("~/.local/share/chatom/matrix"),
     )
 )
 ```
 
-`device_id` is required with an access token. You can pass `password` instead of a token, and Chatom logs in when it connects; set `device_id` then too, or each run adds a device to the account.
+`device_id` is required with an access token. You can pass `password` instead of a token, and Chatom logs in when it connects. `store_path` is a directory on local disk where Chatom keeps the device's encryption keys and the login session; later connects restore the session from it, so the bot stays on the same device.
+
+## Verify the device
+
+Element marks the bot's device as unverified until the account cross-signs it, and clients that exclude unverified devices do not share room keys with it. If the account has a recovery key, which Element shows under **Settings** → **Encryption**, pass it as `recovery_key` and the device signs itself when it connects.
 
 ## Check the setup
 
@@ -78,6 +83,7 @@ export MATRIX_HOMESERVER=https://matrix.org
 export MATRIX_USER_ID=@chatom-bot:matrix.org
 export MATRIX_ACCESS_TOKEN=...
 export MATRIX_DEVICE_ID=CHATOMBOT
+export MATRIX_STORE_PATH=~/.local/share/chatom/matrix
 export MATRIX_TEST_ROOM='!roomid'
 export MATRIX_TEST_USER_ID=@you:matrix.org
 

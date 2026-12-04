@@ -251,7 +251,7 @@
     <a href="#create-a-backend">Create a backend</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
-    <a href="#matrix-encrypted-rooms">Matrix encrypted rooms</a>
+    <a href="#matrix-devices-and-encrypted-rooms">Matrix devices and encrypted rooms</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#symphony-emoji-reactions">Symphony emoji reactions</a>
@@ -306,7 +306,7 @@
 <h1>Connect and send through a backend<a class="headerlink" href="#connect-and-send-through-a-backend" title="Link to this heading">¶</a></h1>
 <p>Install Chatom and the SDKs for the platforms you use:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>chatom
-pip<span class="w"> </span>install<span class="w"> </span>slack-sdk<span class="w"> </span>discord.py<span class="w"> </span>matrix-nio<span class="w"> </span>symphony-bdk-python<span class="w"> </span>python-telegram-bot<span class="w"> </span>zulip
+pip<span class="w"> </span>install<span class="w"> </span>slack-sdk<span class="w"> </span>discord.py<span class="w"> </span>matrix-sdk-python<span class="w"> </span>symphony-bdk-python<span class="w"> </span>python-telegram-bot<span class="w"> </span>zulip
 </pre></div>
 </div>
 <section id="create-a-backend">
@@ -329,6 +329,7 @@ pip<span class="w"> </span>install<span class="w"> </span>slack-sdk<span class="
         <span class="n">user_id</span><span class="o">=</span><span class="s2">"@chatom:example.org"</span><span class="p">,</span>
         <span class="n">access_token</span><span class="o">=</span><span class="s2">"..."</span><span class="p">,</span>
         <span class="n">device_id</span><span class="o">=</span><span class="s2">"CHATOM"</span><span class="p">,</span>
+        <span class="n">store_path</span><span class="o">=</span><span class="s2">"/var/lib/chatom/matrix"</span><span class="p">,</span>
     <span class="p">)</span>
 <span class="p">)</span>
 <span class="n">symphony</span> <span class="o">=</span> <span class="n">SymphonyBackend</span><span class="p">(</span>
@@ -346,12 +347,12 @@ pip<span class="w"> </span>install<span class="w"> </span>slack-sdk<span class="
 </div>
 <p>Pass secrets from environment variables or a secret manager in production.</p>
 </section>
-<section id="matrix-encrypted-rooms">
-<h2>Matrix encrypted rooms<a class="headerlink" href="#matrix-encrypted-rooms" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">MatrixBackend</span></code> uses matrix-nio and cannot read or post in end-to-end encrypted rooms. <code class="docutils literal notranslate"><span class="pre">MatrixE2EEBackend</span></code> has the same interface and uses <a class="reference external" href="https://pypi.org/project/matrix-sdk-python/">matrix-sdk-python</a>, which wraps matrix-rust-sdk:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chatom.matrix</span><span class="w"> </span><span class="kn">import</span> <span class="n">MatrixConfig</span><span class="p">,</span> <span class="n">MatrixE2EEBackend</span>
+<section id="matrix-devices-and-encrypted-rooms">
+<h2>Matrix devices and encrypted rooms<a class="headerlink" href="#matrix-devices-and-encrypted-rooms" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">MatrixBackend</span></code> uses <a class="reference external" href="https://pypi.org/project/matrix-sdk-python/">matrix-sdk-python</a>, which wraps matrix-rust-sdk, and reads and posts in both encrypted and unencrypted rooms:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chatom.matrix</span><span class="w"> </span><span class="kn">import</span> <span class="n">MatrixBackend</span><span class="p">,</span> <span class="n">MatrixConfig</span>
 
-<span class="n">matrix</span> <span class="o">=</span> <span class="n">MatrixE2EEBackend</span><span class="p">(</span>
+<span class="n">matrix</span> <span class="o">=</span> <span class="n">MatrixBackend</span><span class="p">(</span>
     <span class="n">config</span><span class="o">=</span><span class="n">MatrixConfig</span><span class="p">(</span>
         <span class="n">homeserver</span><span class="o">=</span><span class="s2">"https://matrix.example.org"</span><span class="p">,</span>
         <span class="n">user_id</span><span class="o">=</span><span class="s2">"@chatom:example.org"</span><span class="p">,</span>
@@ -363,8 +364,8 @@ pip<span class="w"> </span>install<span class="w"> </span>slack-sdk<span class="
 <span class="p">)</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">store_path</span></code> holds the device’s encryption keys and the login session, so keep it on persistent storage. The first connect logs in with the password and saves the session there; later connects restore it and keep the same device. Two processes must not share a store.</p>
-<p>Clients that exclude insecure devices only share room keys with devices their owner has cross-signed. If the account already has a cross-signing identity, for example from signing in with Element, <code class="docutils literal notranslate"><span class="pre">recovery_key</span></code> lets a new device restore that identity and sign itself. Matrix presence is not available through this backend.</p>
+<p><code class="docutils literal notranslate"><span class="pre">store_path</span></code> holds the device’s encryption keys and the login session, so keep it on persistent local storage; the store is a SQLite database, which does not work reliably over NFS. The first connect logs in with the password or access token and saves the session there; later connects restore it and keep the same device. Two processes must not share a store, and each machine that runs the bot needs its own device.</p>
+<p>Clients that exclude insecure devices only share room keys with devices their owner has cross-signed. If the account already has a cross-signing identity, for example from signing in with Element, <code class="docutils literal notranslate"><span class="pre">recovery_key</span></code> lets a new device restore that identity and sign itself. matrix-sdk-python has no presence API, so presence goes through the homeserver’s REST endpoints with the session’s access token.</p>
 </section>
 <section id="symphony-emoji-reactions">
 <h2>Symphony emoji reactions<a class="headerlink" href="#symphony-emoji-reactions" title="Link to this heading">¶</a></h2>
@@ -552,7 +553,7 @@ set is translated and anything else has to arrive as the character or as an
     <a href="#create-a-backend">Create a backend</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
-    <a href="#matrix-encrypted-rooms">Matrix encrypted rooms</a>
+    <a href="#matrix-devices-and-encrypted-rooms">Matrix devices and encrypted rooms</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#symphony-emoji-reactions">Symphony emoji reactions</a>

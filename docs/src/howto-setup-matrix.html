@@ -254,10 +254,13 @@
     <a href="#get-an-access-token">Get an access token</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
-    <a href="#put-the-bot-in-an-unencrypted-room">Put the bot in an unencrypted room</a>
+    <a href="#put-the-bot-in-a-room">Put the bot in a room</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#connect-with-chatom">Connect with Chatom</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#verify-the-device">Verify the device</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#check-the-setup">Check the setup</a>
@@ -280,7 +283,7 @@
       <div class="fd-prose">
   <section class="tex2jax_ignore mathjax_ignore" id="set-up-a-matrix-bot">
 <h1>Set up a Matrix bot<a class="headerlink" href="#set-up-a-matrix-bot" title="Link to this heading">¶</a></h1>
-<p>Matrix has no separate bot accounts: a bot is an ordinary user. This guide registers that user on matrix.org, gets an access token for it, puts it in an unencrypted room, and checks the connection with Chatom’s examples. Any homeserver works the same way; replace <code class="docutils literal notranslate"><span class="pre">matrix.org</span></code> with yours.</p>
+<p>Matrix has no separate bot accounts: a bot is an ordinary user. This guide registers that user on matrix.org, gets an access token for it, puts it in a room, and checks the connection with Chatom’s examples. Any homeserver works the same way; replace <code class="docutils literal notranslate"><span class="pre">matrix.org</span></code> with yours.</p>
 <section id="create-the-account">
 <h2>Create the account<a class="headerlink" href="#create-the-account" title="Link to this heading">¶</a></h2>
 <p>Open <a class="reference external" href="https://app.element.io/#/register">Element</a> in a private browser window, so you stay signed in to your own account elsewhere, and select <strong>Create account</strong>. Keep <code class="docutils literal notranslate"><span class="pre">matrix.org</span></code> as the host or pick your homeserver, then choose the bot’s username and password and finish the server’s sign-up steps.</p>
@@ -302,11 +305,11 @@
 <span class="s1">  }'</span>
 </pre></div>
 </div>
-<p>Keep the <code class="docutils literal notranslate"><span class="pre">access_token</span></code> from the response in your secret store, along with the <code class="docutils literal notranslate"><span class="pre">device_id</span></code>. A token from Element’s own <strong>Help &amp; About</strong> page also works, but it belongs to that browser session and stops working when you sign out of Element.</p>
+<p>Keep the <code class="docutils literal notranslate"><span class="pre">access_token</span></code> from the response in your secret store, along with the <code class="docutils literal notranslate"><span class="pre">device_id</span></code>. Use a different <code class="docutils literal notranslate"><span class="pre">device_id</span></code> on each machine that runs the bot, since each device keeps its own encryption keys. A token from Element’s own <strong>Help &amp; About</strong> page does not work: that device’s keys belong to the browser session.</p>
 </section>
-<section id="put-the-bot-in-an-unencrypted-room">
-<h2>Put the bot in an unencrypted room<a class="headerlink" href="#put-the-bot-in-an-unencrypted-room" title="Link to this heading">¶</a></h2>
-<p>Chatom’s <code class="docutils literal notranslate"><span class="pre">MatrixBackend</span></code> only works in unencrypted rooms. In Element, signed in as yourself, create a room and switch off <strong>Enable end-to-end encryption</strong> before selecting <strong>Create room</strong>. Encryption cannot be turned off afterward.</p>
+<section id="put-the-bot-in-a-room">
+<h2>Put the bot in a room<a class="headerlink" href="#put-the-bot-in-a-room" title="Link to this heading">¶</a></h2>
+<p>Chatom reads and posts in both encrypted and unencrypted rooms. In Element, signed in as yourself, create a room. In an encrypted room the bot can read only messages whose keys were shared with its device, which normally means messages sent after it joined.</p>
 <p><img alt="Create a private room with encryption switched off" src="../../_images/new-room.webp" /></p>
 <p>Invite the bot from the room’s composer:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>/invite @chatom-bot:matrix.org
@@ -318,7 +321,7 @@
 </section>
 <section id="connect-with-chatom">
 <h2>Connect with Chatom<a class="headerlink" href="#connect-with-chatom" title="Link to this heading">¶</a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>chatom<span class="w"> </span>matrix-nio
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>chatom<span class="w"> </span>matrix-sdk-python
 </pre></div>
 </div>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
@@ -331,11 +334,16 @@
         <span class="n">user_id</span><span class="o">=</span><span class="s2">"@chatom-bot:matrix.org"</span><span class="p">,</span>
         <span class="n">access_token</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"MATRIX_ACCESS_TOKEN"</span><span class="p">],</span>
         <span class="n">device_id</span><span class="o">=</span><span class="s2">"CHATOMBOT"</span><span class="p">,</span>
+        <span class="n">store_path</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">expanduser</span><span class="p">(</span><span class="s2">"~/.local/share/chatom/matrix"</span><span class="p">),</span>
     <span class="p">)</span>
 <span class="p">)</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">device_id</span></code> is required with an access token. You can pass <code class="docutils literal notranslate"><span class="pre">password</span></code> instead of a token, and Chatom logs in when it connects; set <code class="docutils literal notranslate"><span class="pre">device_id</span></code> then too, or each run adds a device to the account.</p>
+<p><code class="docutils literal notranslate"><span class="pre">device_id</span></code> is required with an access token. You can pass <code class="docutils literal notranslate"><span class="pre">password</span></code> instead of a token, and Chatom logs in when it connects. <code class="docutils literal notranslate"><span class="pre">store_path</span></code> is a directory on local disk where Chatom keeps the device’s encryption keys and the login session; later connects restore the session from it, so the bot stays on the same device.</p>
+</section>
+<section id="verify-the-device">
+<h2>Verify the device<a class="headerlink" href="#verify-the-device" title="Link to this heading">¶</a></h2>
+<p>Element marks the bot’s device as unverified until the account cross-signs it, and clients that exclude unverified devices do not share room keys with it. If the account has a recovery key, which Element shows under <strong>Settings</strong> → <strong>Encryption</strong>, pass it as <code class="docutils literal notranslate"><span class="pre">recovery_key</span></code> and the device signs itself when it connects.</p>
 </section>
 <section id="check-the-setup">
 <h2>Check the setup<a class="headerlink" href="#check-the-setup" title="Link to this heading">¶</a></h2>
@@ -343,6 +351,7 @@
 <span class="nb">export</span><span class="w"> </span><span class="nv">MATRIX_USER_ID</span><span class="o">=</span>@chatom-bot:matrix.org
 <span class="nb">export</span><span class="w"> </span><span class="nv">MATRIX_ACCESS_TOKEN</span><span class="o">=</span>...
 <span class="nb">export</span><span class="w"> </span><span class="nv">MATRIX_DEVICE_ID</span><span class="o">=</span>CHATOMBOT
+<span class="nb">export</span><span class="w"> </span><span class="nv">MATRIX_STORE_PATH</span><span class="o">=</span>~/.local/share/chatom/matrix
 <span class="nb">export</span><span class="w"> </span><span class="nv">MATRIX_TEST_ROOM</span><span class="o">=</span><span class="s1">'!roomid'</span>
 <span class="nb">export</span><span class="w"> </span><span class="nv">MATRIX_TEST_USER_ID</span><span class="o">=</span>@you:matrix.org
 
@@ -396,10 +405,13 @@ python<span class="w"> </span>-m<span class="w"> </span>chatom.examples.listen_f
     <a href="#get-an-access-token">Get an access token</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
-    <a href="#put-the-bot-in-an-unencrypted-room">Put the bot in an unencrypted room</a>
+    <a href="#put-the-bot-in-a-room">Put the bot in a room</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#connect-with-chatom">Connect with Chatom</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#verify-the-device">Verify the device</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#check-the-setup">Check the setup</a>

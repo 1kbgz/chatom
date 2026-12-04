@@ -4,7 +4,7 @@ Install Chatom and the SDKs for the platforms you use:
 
 ```bash
 pip install chatom
-pip install slack-sdk discord.py matrix-nio symphony-bdk-python python-telegram-bot zulip
+pip install slack-sdk discord.py matrix-sdk-python symphony-bdk-python python-telegram-bot zulip
 ```
 
 ## Create a backend
@@ -29,6 +29,7 @@ matrix = MatrixBackend(
         user_id="@chatom:example.org",
         access_token="...",
         device_id="CHATOM",
+        store_path="/var/lib/chatom/matrix",
     )
 )
 symphony = SymphonyBackend(
@@ -46,14 +47,14 @@ zulip = ZulipBackend(
 
 Pass secrets from environment variables or a secret manager in production.
 
-## Matrix encrypted rooms
+## Matrix devices and encrypted rooms
 
-`MatrixBackend` uses matrix-nio and cannot read or post in end-to-end encrypted rooms. `MatrixE2EEBackend` has the same interface and uses [matrix-sdk-python](https://pypi.org/project/matrix-sdk-python/), which wraps matrix-rust-sdk:
+`MatrixBackend` uses [matrix-sdk-python](https://pypi.org/project/matrix-sdk-python/), which wraps matrix-rust-sdk, and reads and posts in both encrypted and unencrypted rooms:
 
 ```python
-from chatom.matrix import MatrixConfig, MatrixE2EEBackend
+from chatom.matrix import MatrixBackend, MatrixConfig
 
-matrix = MatrixE2EEBackend(
+matrix = MatrixBackend(
     config=MatrixConfig(
         homeserver="https://matrix.example.org",
         user_id="@chatom:example.org",
@@ -65,9 +66,9 @@ matrix = MatrixE2EEBackend(
 )
 ```
 
-`store_path` holds the device's encryption keys and the login session, so keep it on persistent storage. The first connect logs in with the password and saves the session there; later connects restore it and keep the same device. Two processes must not share a store.
+`store_path` holds the device's encryption keys and the login session, so keep it on persistent local storage; the store is a SQLite database, which does not work reliably over NFS. The first connect logs in with the password or access token and saves the session there; later connects restore it and keep the same device. Two processes must not share a store, and each machine that runs the bot needs its own device.
 
-Clients that exclude insecure devices only share room keys with devices their owner has cross-signed. If the account already has a cross-signing identity, for example from signing in with Element, `recovery_key` lets a new device restore that identity and sign itself. Matrix presence is not available through this backend.
+Clients that exclude insecure devices only share room keys with devices their owner has cross-signed. If the account already has a cross-signing identity, for example from signing in with Element, `recovery_key` lets a new device restore that identity and sign itself. matrix-sdk-python has no presence API, so presence goes through the homeserver's REST endpoints with the session's access token.
 
 ## Symphony emoji reactions
 
