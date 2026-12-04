@@ -4,4 +4,6 @@ backends:
     _target_: chatom.symphony.SymphonyBackend
     config:
       _target_: chatom.symphony.config.SymphonyConfig
-      bot_private_key_content: ${oc.env:SYMPHONY_BOT_KEY}
+      host: ${oc.env:SYMPHONY_HOST}
+      bot_username: ${oc.env:SYMPHONY_BOT_USERNAME}
+      bot_private_key_content: ${oc.env:SYMPHONY_BOT_PRIVATE_KEY_CONTENT}

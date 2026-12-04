@@ -58,7 +58,7 @@ Each preset reads its credentials from the environment:
 | `irc`      | `IRC_SERVER`, `IRC_NICKNAME`, `IRC_PASSWORD`                                                                                                |
 | `matrix`   | `MATRIX_HOMESERVER`, `MATRIX_USER_ID`, `MATRIX_ACCESS_TOKEN`, `MATRIX_DEVICE_ID`, `MATRIX_STORE_PATH`, and optionally `MATRIX_RECOVERY_KEY` |
 | `slack`    | `SLACK_BOT_TOKEN`                                                                                                                           |
-| `symphony` | `SYMPHONY_BOT_KEY`                                                                                                                          |
+| `symphony` | `SYMPHONY_HOST`, `SYMPHONY_BOT_USERNAME`, `SYMPHONY_BOT_PRIVATE_KEY_CONTENT`                                                                |
 | `telegram` | `TELEGRAM_BOT_TOKEN`                                                                                                                        |
 | `zulip`    | `ZULIP_SITE`, `ZULIP_EMAIL`, `ZULIP_API_KEY`                                                                                                |
 
