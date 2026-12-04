@@ -230,7 +230,7 @@ class DiscordBackend(BackendBase):
 
     Example:
         >>> from chatom.discord import DiscordBackend, DiscordConfig
-        >>> config = DiscordConfig(bot_token="your-token")
+        >>> config = DiscordConfig(token="your-token")
         >>> backend = DiscordBackend(config=config)
         >>> await backend.connect()
         >>> user = await backend.fetch_user("123456789")

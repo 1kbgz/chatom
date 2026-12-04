@@ -19,7 +19,7 @@ class DiscordConfig(BackendConfig):
     You need a bot token from the Discord Developer Portal.
 
     Attributes:
-        bot_token: Discord bot token (can be a file path).
+        token: Discord bot token (can be a file path).
         application_id: Discord application ID.
         guild_id: Default guild/server ID (optional).
         intents: Discord gateway intents to request.
@@ -27,7 +27,7 @@ class DiscordConfig(BackendConfig):
 
     Example:
         >>> config = DiscordConfig(
-        ...     bot_token="your-bot-token",
+        ...     token="your-bot-token",
         ...     application_id="123456789",
         ...     intents=["guilds", "messages", "message_content"],
         ... )

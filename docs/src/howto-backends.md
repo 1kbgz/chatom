@@ -142,7 +142,7 @@ finally:
 from chatom import Capability
 
 if backend.capabilities.supports(Capability.EMOJI_REACTIONS):
-    await backend.add_reaction(channel, message, "thumbsup")
+    await backend.add_reaction(message, "thumbsup")
 ```
 
 Consult the backend's {class}`chatom.BackendCapabilities` before relying on reactions, presence, editing, files, threads, or interactions.
@@ -220,7 +220,7 @@ async for message in backend.listen(channel=channel):
 
 `message.mentions` lists the users a message mentions, and `message.mention_texts` maps each of their IDs to the text that mentions them in `message.content`, such as `<@U123>` on Slack, `@**Alice Smith**` on Zulip, or the display name shown for a Matrix or Telegram mention. Use it to find or remove mentions in the text. Telegram cannot look up a user by `@username`, so those mentions resolve only for users the bot has already seen send a message.
 
-Use {meth}`chatom.BackendBase.stream_interactions` for button, menu, and modal events. Streaming support depends on the selected backend and its connection mode.
+Button, menu, and modal events are not streamed yet: {meth}`chatom.BackendBase.stream_interactions` raises `NotImplementedError` on every built-in backend. See [Handle buttons and menus](howto-interactions.md) for dispatching events your application receives itself.
 
 ## Manage presence
 
