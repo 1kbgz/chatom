@@ -82,6 +82,20 @@ def _discord_attachments(msg: Any) -> list[Attachment]:
     return attachments
 
 
+def _discord_user(user: Any) -> DiscordUser:
+    """Return a chatom user for a discord.py User or Member."""
+    return DiscordUser(
+        id=str(user.id),
+        name=user.display_name,
+        handle=user.name,
+        avatar=Avatar(url=str(user.display_avatar.url)) if user.display_avatar else None,
+        discriminator=user.discriminator or "0",
+        global_name=user.global_name,
+        is_bot=user.bot,
+        is_system=user.system,
+    )
+
+
 def _mention_users(msg: Any) -> list[User]:
     """Return the users a discord.py message mentions."""
     return [
@@ -323,6 +337,44 @@ class DiscordBackend(BackendBase):
             return False
         return native.permissions_for(member).view_channel
 
+    async def fetch_channel_members(
+        self,
+        identifier: str | Channel | None = None,
+        *,
+        id: str | None = None,
+        name: str | None = None,
+    ) -> list[User]:
+        """Fetch the members who can view a channel, or a DM's recipients and the bot.
+
+        Pages through the server's members over REST, which needs the Server
+        Members intent switched on for the application but not requested on
+        the gateway; discord.py's own fetch_members requires the latter.
+        """
+        if self._client is None:
+            raise RuntimeError("Not connected to Discord")
+        channel = await self.fetch_channel(identifier, id=id, name=name)
+        if channel is None:
+            return []
+        channel_id = int(channel.id)
+        native = await self._client.fetch_channel(channel_id)
+        guild_id = getattr(getattr(native, "guild", None), "id", None)
+        if guild_id is None:
+            recipients = getattr(native, "recipients", None) or [getattr(native, "recipient", None)]
+            return [_discord_user(user) for user in [*recipients, self._client.user] if user is not None]
+        guild = self._client.get_guild(guild_id) or await self._client.fetch_guild(guild_id)
+        native = guild.get_channel(channel_id) or await guild.fetch_channel(channel_id)
+        members: list[User] = []
+        after = None
+        while True:
+            page = await self._client.http.get_members(guild_id, 1000, after)
+            for data in page:
+                member = discord.Member(data=data, guild=guild, state=guild._state)
+                if native.permissions_for(member).view_channel:
+                    members.append(_discord_user(member))
+            if len(page) < 1000:
+                return members
+            after = int(page[-1]["user"]["id"])
+
     async def fetch_user(
         self,
         identifier: str | User | None = None,
@@ -378,16 +430,7 @@ class DiscordBackend(BackendBase):
                 user_id = int(id)
                 discord_user = await self._client.fetch_user(user_id)
                 if discord_user:
-                    user = DiscordUser(
-                        id=str(discord_user.id),
-                        name=discord_user.display_name,
-                        handle=discord_user.name,
-                        avatar=Avatar(url=str(discord_user.display_avatar.url)) if discord_user.display_avatar else None,
-                        discriminator=discord_user.discriminator or "0",
-                        global_name=discord_user.global_name,
-                        is_bot=discord_user.bot,
-                        is_system=discord_user.system,
-                    )
+                    user = _discord_user(discord_user)
                     self.users.add(user)
                     return user
             except (discord.NotFound, discord.HTTPException, ValueError):

@@ -489,6 +489,29 @@ class MatrixBackend(BackendBase):
             return False
         return member.membership.is_JOIN()
 
+    async def fetch_channel_members(
+        self,
+        identifier: str | Channel | None = None,
+        *,
+        id: str | None = None,
+        name: str | None = None,
+    ) -> list[User]:
+        """Fetch a room's joined members, loading the member list from the server."""
+        self._ensure_connected()
+        channel = await self.fetch_channel(identifier, id=id, name=name)
+        if channel is None:
+            return []
+        members = await (await self._room_state(channel.id)).room.members()
+        users: list[User] = []
+        while chunk := members.next_chunk(100):
+            for member in chunk:
+                if member.membership.is_JOIN():
+                    shown = member.display_name or member.user_id
+                    users.append(
+                        MatrixUser(id=member.user_id, name=shown, display_name=shown, handle=member.user_id, avatar_mxc=member.avatar_url or "")
+                    )
+        return users
+
     def _parse_message_event(self, event: Any, room_id: str) -> MatrixMessage | None:
         source = self._source(event)
         event_type = source.get("type") or getattr(event, "type", "m.room.message")

@@ -210,6 +210,31 @@ class ZulipBackend(BackendBase):
         response = await self._call(self._client.call_endpoint, f"streams/{channel_id}/members", "GET")
         return user_id in {str(member) for member in response.get("subscribers", [])}
 
+    async def fetch_channel_members(
+        self,
+        identifier: str | Channel | None = None,
+        *,
+        id: str | None = None,
+        name: str | None = None,
+    ) -> list[User]:
+        """Fetch a stream's subscribers, or a DM's recipients and the bot."""
+        self._ensure_connected()
+        key = identifier.id if isinstance(identifier, Channel) else identifier or id
+        if key and key.startswith("dm:"):
+            user_ids = [*key[3:].split(","), *([self._bot_user_id] if self._bot_user_id else [])]
+        else:
+            channel = await self.fetch_channel(identifier, id=id, name=name)
+            if channel is None:
+                return []
+            response = await self._call(self._client.call_endpoint, f"streams/{channel.id}/members", "GET")
+            user_ids = [str(member) for member in response.get("subscribers", [])]
+        if any(self.users.get_by_id(user_id) is None for user_id in user_ids):
+            # One call loads every user, rather than one call per subscriber.
+            response = await self._call(self._client.get_users)
+            for data in response.get("members", response.get("users", [])):
+                self.users.add(self._user_from_api(data))
+        return [self.users.get_by_id(user_id) or ZulipUser(id=user_id, name="") for user_id in user_ids]
+
     @staticmethod
     def _topic_thread(channel: ZulipChannel, topic: str) -> Thread:
         return Thread(id=f"{channel.id}:{topic}", name=topic, parent_channel=channel)

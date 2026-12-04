@@ -94,7 +94,7 @@ class FakeRoom:
         self.count = 0
         self.edits = []
         self.redactions = []
-        self.members = {BOT: sdk.MembershipState.JOIN(), "@left:example.org": sdk.MembershipState.LEAVE()}
+        self.memberships = {BOT: sdk.MembershipState.JOIN(), "@left:example.org": sdk.MembershipState.LEAVE()}
 
     def id(self):
         return self.room_id
@@ -112,7 +112,15 @@ class FakeRoom:
         return self.direct
 
     async def members_no_sync(self):
-        return FakeMembers([type("Member", (), {"membership": state})() for state in self.members.values()])
+        return FakeMembers([type("Member", (), {"membership": state})() for state in self.memberships.values()])
+
+    async def members(self):
+        return FakeMembers(
+            [
+                type("Member", (), {"user_id": user_id, "display_name": user_id[1:].split(":")[0].title(), "avatar_url": None, "membership": state})()
+                for user_id, state in self.memberships.items()
+            ]
+        )
 
     async def is_encrypted(self):
         return self.encrypted
@@ -138,9 +146,9 @@ class FakeRoom:
         self.redactions.append(event_id)
 
     async def member(self, user_id):
-        if user_id not in self.members:
+        if user_id not in self.memberships:
             raise RuntimeError("unknown member")
-        return type("Member", (), {"membership": self.members[user_id]})()
+        return type("Member", (), {"membership": self.memberships[user_id]})()
 
 
 class FakeEncryption:
@@ -548,8 +556,8 @@ async def test_history_shows_the_latest_edit_under_the_original_id(client, tmp_p
 async def test_rooms_in_m_direct_are_dms(client, tmp_path, direct, extra_members, channel_type):
     room = client.get_room(ROOM)
     room.direct = direct
-    room.members.update({f"@guest{index}:example.org": sdk.MembershipState.JOIN() for index in range(extra_members)})
-    room.members["@alice:example.org"] = sdk.MembershipState.JOIN()
+    room.memberships.update({f"@guest{index}:example.org": sdk.MembershipState.JOIN() for index in range(extra_members)})
+    room.memberships["@alice:example.org"] = sdk.MembershipState.JOIN()
     backend = backend_for(tmp_path, password="pw")
     await backend.connect()
 
@@ -561,3 +569,13 @@ async def test_rooms_in_m_direct_are_dms(client, tmp_path, direct, extra_members
     await settle()
     [message] = await backend.fetch_messages(ROOM, limit=1)
     assert message.is_dm == direct
+
+
+@pytest.mark.asyncio
+async def test_channel_members_are_the_joined_members(client, tmp_path):
+    client.get_room(ROOM).memberships["@alice:example.org"] = sdk.MembershipState.JOIN()
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    members = await backend.fetch_channel_members(ROOM)
+    assert sorted((user.id, user.display_name) for user in members) == [("@alice:example.org", "Alice"), (BOT, "Bot")]
+    assert await backend.fetch_channel_members("#missing:example.org") == []
