@@ -1137,6 +1137,15 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">get_by_id</span><span class="p">(</span><span class="n">nick</span><span class="p">)</span> <span class="ow">or</span> <span class="n">IRCUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">nick</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">nick</span><span class="p">,</span> <span class="n">handle</span><span class="o">=</span><span class="n">nick</span><span class="p">,</span> <span class="n">nickname</span><span class="o">=</span><span class="n">nick</span><span class="p">)</span> <span class="k">for</span> <span class="n">nick</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">nicks</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="nb">str</span><span class="o">.</span><span class="n">casefold</span><span class="p">)]</span></div>
 
 
+<div class="viewcode-block" id="IRCBackend.create_dm">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.irc.backend.IRCBackend.create_dm">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">create_dm</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">users</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">User</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the nick to message, which is how IRC addresses a direct message."""</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">users</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"IRC direct messages have exactly one other user"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_user_id</span><span class="p">(</span><span class="n">users</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span></div>
+
+
 <div class="viewcode-block" id="IRCBackend.fetch_messages">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.irc.backend.IRCBackend.fetch_messages">[docs]</a>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">fetch_messages</span><span class="p">(</span>

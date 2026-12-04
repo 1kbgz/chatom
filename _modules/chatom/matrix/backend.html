@@ -778,6 +778,7 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">send_lock</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">awaiting_local</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">asyncio</span><span class="o">.</span><span class="n">Future</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">awaiting_sent</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Future</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">threads</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
 
 <span class="c1"># A user link in formatted_body, which is how clients mention someone.</span>
@@ -1358,6 +1359,56 @@ window.runMermaid = runMermaid;</script>
         <span class="n">message</span> <span class="o">=</span> <span class="n">sdk</span><span class="o">.</span><span class="n">message_event_content_from_html</span><span class="p">(</span><span class="n">payload</span><span class="p">[</span><span class="s2">"body"</span><span class="p">],</span> <span class="n">payload</span><span class="p">[</span><span class="s2">"formatted_body"</span><span class="p">])</span>
         <span class="k">return</span> <span class="n">message</span><span class="o">.</span><span class="n">with_mentions</span><span class="p">(</span><span class="n">sdk</span><span class="o">.</span><span class="n">Mentions</span><span class="p">(</span><span class="n">user_ids</span><span class="o">=</span><span class="p">(</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"m.mentions"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user_ids"</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">room</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
 
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_thread_timeline</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">_Room</span><span class="p">,</span> <span class="n">root_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the room's timeline for one thread, created on first use."""</span>
+        <span class="n">timeline</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">threads</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">root_id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">timeline</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># The package does not export this enum at its top level.</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">matrix_sdk_python._generated.matrix_sdk_ui</span><span class="w"> </span><span class="kn">import</span> <span class="n">TimelineReadReceiptTracking</span>
+
+            <span class="n">sdk</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sdk</span>
+            <span class="n">timeline</span> <span class="o">=</span> <span class="k">await</span> <span class="n">state</span><span class="o">.</span><span class="n">room</span><span class="o">.</span><span class="n">timeline_with_configuration</span><span class="p">(</span>
+                <span class="n">sdk</span><span class="o">.</span><span class="n">TimelineConfiguration</span><span class="p">(</span>
+                    <span class="n">focus</span><span class="o">=</span><span class="n">sdk</span><span class="o">.</span><span class="n">TimelineFocus</span><span class="o">.</span><span class="n">THREAD</span><span class="p">(</span><span class="n">root_event_id</span><span class="o">=</span><span class="n">root_id</span><span class="p">),</span>
+                    <span class="nb">filter</span><span class="o">=</span><span class="n">sdk</span><span class="o">.</span><span class="n">TimelineFilter</span><span class="o">.</span><span class="n">ALL</span><span class="p">(),</span>
+                    <span class="n">internal_id_prefix</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                    <span class="n">date_divider_mode</span><span class="o">=</span><span class="n">sdk</span><span class="o">.</span><span class="n">DateDividerMode</span><span class="o">.</span><span class="n">DAILY</span><span class="p">,</span>
+                    <span class="n">track_read_receipts</span><span class="o">=</span><span class="n">TimelineReadReceiptTracking</span><span class="o">.</span><span class="n">DISABLED</span><span class="p">,</span>
+                    <span class="n">report_utds</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+            <span class="n">state</span><span class="o">.</span><span class="n">threads</span><span class="p">[</span><span class="n">root_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">timeline</span>
+        <span class="k">return</span> <span class="n">timeline</span>
+
+<div class="viewcode-block" id="MatrixBackend.read_thread">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.matrix.backend.MatrixBackend.read_thread">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">read_thread</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span><span class="p">,</span>
+        <span class="n">thread_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Message</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Yield a thread's root message and its replies, oldest first.</span>
+
+<span class="sd">        The room's main timeline includes threaded events, so this pages it</span>
+<span class="sd">        back until the root appears and keeps the events that relate to it.</span>
+<span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
+        <span class="n">state</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_room_state</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span>
+        <span class="n">room_id</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">room</span><span class="o">.</span><span class="n">id</span><span class="p">()</span>
+        <span class="n">at_start</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="n">messages</span> <span class="o">=</span> <span class="p">[</span><span class="n">message</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">state</span><span class="o">.</span><span class="n">items</span> <span class="k">if</span> <span class="p">(</span><span class="n">found</span> <span class="o">:=</span> <span class="n">_event_json</span><span class="p">(</span><span class="n">item</span><span class="p">))</span> <span class="ow">and</span> <span class="p">(</span><span class="n">message</span> <span class="o">:=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_parse_message_event</span><span class="p">(</span><span class="n">found</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">room_id</span><span class="p">))]</span>
+            <span class="k">if</span> <span class="n">at_start</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">thread_id</span> <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">messages</span><span class="p">):</span>
+                <span class="k">break</span>
+            <span class="n">at_start</span> <span class="o">=</span> <span class="k">await</span> <span class="n">state</span><span class="o">.</span><span class="n">timeline</span><span class="o">.</span><span class="n">paginate_backwards</span><span class="p">(</span><span class="mi">100</span><span class="p">)</span>
+            <span class="c1"># Let the timeline listener apply the page before reading the items again.</span>
+            <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">thread</span> <span class="o">=</span> <span class="p">[</span><span class="n">message</span> <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">messages</span> <span class="k">if</span> <span class="n">message</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">thread_id</span> <span class="ow">or</span> <span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">thread</span> <span class="ow">and</span> <span class="n">message</span><span class="o">.</span><span class="n">thread</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">thread_id</span><span class="p">)]</span>
+        <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">thread</span><span class="p">[:</span><span class="n">limit</span><span class="p">]:</span>
+            <span class="k">yield</span> <span class="n">message</span></div>
+
+
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_send</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">:</span> <span class="n">_Room</span><span class="p">,</span> <span class="n">send</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Run a send and wait for the server's event ID from the room's send queue."""</span>
         <span class="k">async</span> <span class="k">with</span> <span class="n">state</span><span class="o">.</span><span class="n">send_lock</span><span class="p">:</span>
@@ -1378,12 +1429,13 @@ window.runMermaid = runMermaid;</script>
         <span class="n">message</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_content</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"formatted_body"</span> <span class="ow">in</span> <span class="n">payload</span><span class="p">)</span>
         <span class="n">thread_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_extract_thread_id</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"thread"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span> <span class="ow">or</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"thread_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="n">reply_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_extract_reply_to_id</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"reply_to"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
-        <span class="c1"># A reply to a threaded event stays in its thread.</span>
-        <span class="n">target</span> <span class="o">=</span> <span class="n">reply_id</span> <span class="ow">or</span> <span class="n">thread_id</span>
-        <span class="k">if</span> <span class="n">target</span><span class="p">:</span>
-            <span class="n">event_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_send</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">state</span><span class="o">.</span><span class="n">timeline</span><span class="o">.</span><span class="n">send_reply</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">target</span><span class="p">))</span>
+        <span class="c1"># A send on a thread's timeline carries the m.thread relation; the main</span>
+        <span class="c1"># timeline would make a plain reply to the thread's root.</span>
+        <span class="n">timeline</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_thread_timeline</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">thread_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">thread_id</span> <span class="k">else</span> <span class="n">state</span><span class="o">.</span><span class="n">timeline</span>
+        <span class="k">if</span> <span class="n">reply_id</span><span class="p">:</span>
+            <span class="n">event_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_send</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">timeline</span><span class="o">.</span><span class="n">send_reply</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">reply_id</span><span class="p">))</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">event_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_send</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">state</span><span class="o">.</span><span class="n">timeline</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">message</span><span class="p">))</span>
+            <span class="n">event_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_send</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">timeline</span><span class="o">.</span><span class="n">send</span><span class="p">(</span><span class="n">message</span><span class="p">))</span>
         <span class="n">room_id</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">room</span><span class="o">.</span><span class="n">id</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">MatrixMessage</span><span class="p">(</span>
             <span class="nb">id</span><span class="o">=</span><span class="n">event_id</span><span class="p">,</span>
@@ -1439,6 +1491,39 @@ window.runMermaid = runMermaid;</script>
         <span class="n">room_id</span><span class="p">,</span> <span class="n">event_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_message_id</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">channel</span><span class="p">)</span>
         <span class="n">state</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_room_state</span><span class="p">(</span><span class="n">room_id</span><span class="p">)</span>
         <span class="k">await</span> <span class="n">state</span><span class="o">.</span><span class="n">room</span><span class="o">.</span><span class="n">redact</span><span class="p">(</span><span class="n">event_id</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="MatrixBackend.create_dm">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.matrix.backend.MatrixBackend.create_dm">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">create_dm</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">users</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">User</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the direct room with one user, creating it when there is none.</span>
+
+<span class="sd">        Several users always get a new group room. A new room is encrypted and</span>
+<span class="sd">        listed in the account's m.direct, as Element creates direct chats; the</span>
+<span class="sd">        invited users join when they accept.</span>
+<span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
+        <span class="n">user_ids</span> <span class="o">=</span> <span class="p">[</span><span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_user_id</span><span class="p">(</span><span class="n">user</span><span class="p">)</span> <span class="k">for</span> <span class="n">user</span> <span class="ow">in</span> <span class="n">users</span><span class="p">]</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">user_ids</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="p">(</span><span class="n">existing</span> <span class="o">:=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">get_dm_room</span><span class="p">(</span><span class="n">user_ids</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">existing</span><span class="o">.</span><span class="n">id</span><span class="p">()</span>
+        <span class="n">sdk</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_sdk</span>
+        <span class="n">room_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">create_room</span><span class="p">(</span>
+            <span class="n">sdk</span><span class="o">.</span><span class="n">CreateRoomParameters</span><span class="p">(</span>
+                <span class="n">name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                <span class="n">is_encrypted</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                <span class="n">is_direct</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+                <span class="n">visibility</span><span class="o">=</span><span class="n">sdk</span><span class="o">.</span><span class="n">RoomVisibility</span><span class="o">.</span><span class="n">PRIVATE</span><span class="p">(),</span>
+                <span class="n">preset</span><span class="o">=</span><span class="n">sdk</span><span class="o">.</span><span class="n">RoomPreset</span><span class="o">.</span><span class="n">TRUSTED_PRIVATE_CHAT</span><span class="p">,</span>
+                <span class="n">invite</span><span class="o">=</span><span class="n">user_ids</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="n">room</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">get_room</span><span class="p">(</span><span class="n">room_id</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">room</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_attach</span><span class="p">(</span><span class="n">room</span><span class="p">)</span>
+            <span class="c1"># m.direct may not have synced back yet, and the invitees have not joined.</span>
+            <span class="n">channel</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_room_channel</span><span class="p">(</span><span class="n">room_id</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">channels</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">channel</span><span class="o">.</span><span class="n">model_copy</span><span class="p">(</span><span class="n">update</span><span class="o">=</span><span class="p">{</span><span class="s2">"channel_type"</span><span class="p">:</span> <span class="n">ChannelType</span><span class="o">.</span><span class="n">GROUP</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">user_ids</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="n">ChannelType</span><span class="o">.</span><span class="n">DIRECT</span><span class="p">}))</span>
+        <span class="k">return</span> <span class="n">room_id</span></div>
 
 
 <div class="viewcode-block" id="MatrixBackend.get_bot_info">

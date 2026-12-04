@@ -917,6 +917,15 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">get_by_id</span><span class="p">(</span><span class="n">user_id</span><span class="p">)</span> <span class="ow">or</span> <span class="n">ZulipUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span> <span class="k">for</span> <span class="n">user_id</span> <span class="ow">in</span> <span class="n">user_ids</span><span class="p">]</span></div>
 
 
+<div class="viewcode-block" id="ZulipBackend.create_dm">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.zulip.backend.ZulipBackend.create_dm">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">create_dm</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">users</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">User</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the DM channel ID for these users; Zulip starts the conversation with its first message."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
+        <span class="n">user_ids</span> <span class="o">=</span> <span class="p">{</span><span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_user_id</span><span class="p">(</span><span class="n">user</span><span class="p">)</span> <span class="k">for</span> <span class="n">user</span> <span class="ow">in</span> <span class="n">users</span><span class="p">}</span> <span class="o">-</span> <span class="p">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_bot_user_id</span><span class="p">}</span>
+        <span class="k">return</span> <span class="s2">"dm:"</span> <span class="o">+</span> <span class="s2">","</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">user_ids</span><span class="p">))</span></div>
+
+
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_topic_thread</span><span class="p">(</span><span class="n">channel</span><span class="p">:</span> <span class="n">ZulipChannel</span><span class="p">,</span> <span class="n">topic</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Thread</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">Thread</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">channel</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">topic</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">topic</span><span class="p">,</span> <span class="n">parent_channel</span><span class="o">=</span><span class="n">channel</span><span class="p">)</span>
@@ -1082,6 +1091,47 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">break</span>
             <span class="n">anchor</span> <span class="o">=</span> <span class="n">next_anchor</span>
         <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">matching</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">message</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">id</span> <span class="ow">or</span> <span class="mi">0</span><span class="p">),</span> <span class="n">reverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)[:</span><span class="n">limit</span><span class="p">]</span></div>
+
+
+<div class="viewcode-block" id="ZulipBackend.read_thread">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.zulip.backend.ZulipBackend.read_thread">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">read_thread</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span><span class="p">,</span>
+        <span class="n">thread_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">limit</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">100</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Message</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Yield a topic's messages, oldest first.</span>
+
+<span class="sd">        ``thread_id`` is the ``channel_id:topic`` ID of the thread on Zulip</span>
+<span class="sd">        messages, or the topic itself.</span>
+<span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
+        <span class="n">channel_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span>
+        <span class="n">topic</span> <span class="o">=</span> <span class="n">thread_id</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">channel_id</span><span class="si">}</span><span class="s2">:"</span><span class="p">)</span>
+        <span class="n">narrow</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="p">{</span><span class="s2">"operator"</span><span class="p">:</span> <span class="s2">"channel"</span><span class="p">,</span> <span class="s2">"operand"</span><span class="p">:</span> <span class="nb">int</span><span class="p">(</span><span class="n">channel_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">channel_id</span><span class="o">.</span><span class="n">isdigit</span><span class="p">()</span> <span class="k">else</span> <span class="n">channel_id</span><span class="p">},</span>
+            <span class="p">{</span><span class="s2">"operator"</span><span class="p">:</span> <span class="s2">"topic"</span><span class="p">,</span> <span class="s2">"operand"</span><span class="p">:</span> <span class="n">topic</span><span class="p">},</span>
+        <span class="p">]</span>
+        <span class="n">anchor</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="s2">"oldest"</span>
+        <span class="n">count</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">while</span> <span class="n">count</span> <span class="o">&lt;</span> <span class="n">limit</span><span class="p">:</span>
+            <span class="n">request</span> <span class="o">=</span> <span class="p">{</span>
+                <span class="s2">"anchor"</span><span class="p">:</span> <span class="n">anchor</span><span class="p">,</span>
+                <span class="s2">"num_before"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span>
+                <span class="s2">"num_after"</span><span class="p">:</span> <span class="nb">min</span><span class="p">(</span><span class="n">limit</span> <span class="o">-</span> <span class="n">count</span><span class="p">,</span> <span class="mi">1000</span><span class="p">),</span>
+                <span class="s2">"include_anchor"</span><span class="p">:</span> <span class="n">anchor</span> <span class="o">==</span> <span class="s2">"oldest"</span><span class="p">,</span>
+                <span class="s2">"narrow"</span><span class="p">:</span> <span class="n">narrow</span><span class="p">,</span>
+                <span class="s2">"apply_markdown"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+            <span class="p">}</span>
+            <span class="n">response</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_call</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">get_messages</span><span class="p">,</span> <span class="n">request</span><span class="p">)</span>
+            <span class="n">batch</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">_message_from_api</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">response</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"messages"</span><span class="p">,</span> <span class="p">[])]</span>
+            <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">batch</span><span class="p">[:</span> <span class="n">limit</span> <span class="o">-</span> <span class="n">count</span><span class="p">]:</span>
+                <span class="n">count</span> <span class="o">+=</span> <span class="mi">1</span>
+                <span class="k">yield</span> <span class="n">message</span>
+            <span class="k">if</span> <span class="n">response</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"found_newest"</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">batch</span><span class="p">:</span>
+                <span class="k">return</span>
+            <span class="n">anchor</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">batch</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">id</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="ZulipBackend.upload_file">
