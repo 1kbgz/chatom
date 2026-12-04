@@ -22,9 +22,9 @@ Environment Variables:
         TELEGRAM_BOT_TOKEN, TELEGRAM_TEST_CHAT_NAME, TELEGRAM_TEST_USER_NAME
 
     Matrix:
-        MATRIX_HOMESERVER, MATRIX_USER_ID, MATRIX_TEST_ROOM,
+        MATRIX_HOMESERVER, MATRIX_USER_ID, MATRIX_STORE_PATH, MATRIX_TEST_ROOM,
         MATRIX_TEST_USER_ID, and either MATRIX_ACCESS_TOKEN with
-        MATRIX_DEVICE_ID, or MATRIX_PASSWORD
+        MATRIX_DEVICE_ID, or MATRIX_PASSWORD; MATRIX_RECOVERY_KEY is optional
 
     Zulip:
         ZULIP_TEST_CHANNEL_NAME, ZULIP_TEST_USER_EMAIL, and either
@@ -177,11 +177,12 @@ def _build_matrix(streaming: bool = False):
 
     homeserver = get_env("MATRIX_HOMESERVER")
     user_id = get_env("MATRIX_USER_ID")
-    if not homeserver or not user_id:
+    store_path = get_env("MATRIX_STORE_PATH")
+    if not homeserver or not user_id or not store_path:
         return None
 
-    # Either an access token, which restore_login() pairs with the device it
-    # was issued for, or a password for a fresh login.
+    # Either an access token with the device it was issued for, or a password
+    # for a fresh login. Later connects reuse the session saved in store_path.
     access_token = os.environ.get("MATRIX_ACCESS_TOKEN", "")
     device_id = os.environ.get("MATRIX_DEVICE_ID", "")
     password = os.environ.get("MATRIX_PASSWORD", "")
@@ -199,6 +200,8 @@ def _build_matrix(streaming: bool = False):
             access_token=access_token,
             device_id=device_id,
             password=password,
+            store_path=store_path,
+            recovery_key=os.environ.get("MATRIX_RECOVERY_KEY", ""),
         )
     )
 
