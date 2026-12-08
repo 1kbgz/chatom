@@ -576,9 +576,11 @@ class SymphonyBackend(BackendBase):
             stream_service = self._bdk.streams()
             stream_info = await stream_service.get_stream(stream_id)
 
+            # Rooms carry their name in room_attributes; IMs have none, so they are named by stream id
+            room_attributes = getattr(stream_info, "room_attributes", None)
             channel = SymphonyChannel(
                 id=stream_id,
-                name=getattr(stream_info, "name", None) or stream_id,
+                name=getattr(room_attributes, "name", None) or stream_id,
             )
             self.channels.add(channel)
             return channel
