@@ -784,6 +784,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        emoji: The emoji that was added/removed.</span>
 <span class="sd">        event_type: Whether the reaction was added or removed.</span>
 <span class="sd">        timestamp: When the reaction event occurred.</span>
+<span class="sd">        backend: Name of the backend that produced this event.</span>
 
 <span class="sd">    Example:</span>
 <span class="sd">        &gt;&gt;&gt; # Handle a reaction event in a bot</span>
@@ -809,6 +810,10 @@ window.runMermaid = runMermaid;</script>
     <span class="n">timestamp</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
         <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">description</span><span class="o">=</span><span class="s2">"When the reaction event occurred."</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="s2">"Backend that produced this event."</span><span class="p">,</span>
     <span class="p">)</span>
 
     <span class="nd">@property</span>

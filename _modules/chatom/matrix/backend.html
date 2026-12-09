@@ -670,7 +670,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">urllib.error</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">urllib.request</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncIterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncGenerator</span><span class="p">,</span> <span class="n">AsyncIterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">getLogger</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -685,10 +686,13 @@ window.runMermaid = runMermaid;</script>
     <span class="n">BackendCapabilities</span><span class="p">,</span>
     <span class="n">Channel</span><span class="p">,</span>
     <span class="n">ChannelType</span><span class="p">,</span>
+    <span class="n">Emoji</span><span class="p">,</span>
     <span class="n">Message</span><span class="p">,</span>
     <span class="n">MessageReference</span><span class="p">,</span>
     <span class="n">MessageType</span><span class="p">,</span>
     <span class="n">PresenceStatus</span><span class="p">,</span>
+    <span class="n">ReactionEvent</span><span class="p">,</span>
+    <span class="n">ReactionEventType</span><span class="p">,</span>
     <span class="n">Thread</span><span class="p">,</span>
     <span class="n">User</span><span class="p">,</span>
 <span class="p">)</span>
@@ -849,6 +853,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">_sync_handle</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">PrivateAttr</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">_subscribers</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">]</span> <span class="o">=</span> <span class="n">PrivateAttr</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="n">_seen</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">PrivateAttr</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">set</span><span class="p">)</span>
+    <span class="n">_reactions</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">set</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]]</span> <span class="o">=</span> <span class="n">PrivateAttr</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">_started_ms</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">PrivateAttr</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 
     <span class="nd">@property</span>
@@ -1020,6 +1025,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span>
         <span class="n">event</span><span class="p">,</span> <span class="n">raw</span> <span class="o">=</span> <span class="n">found</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_publish_reactions</span><span class="p">(</span><span class="n">room_id</span><span class="p">,</span> <span class="n">event</span><span class="p">,</span> <span class="n">raw</span><span class="p">)</span>
         <span class="c1"># An event that fails to decrypt arrives as m.room.encrypted and is</span>
         <span class="c1"># replaced in the timeline once its key arrives, so only mark it seen</span>
         <span class="c1"># after it parses as a message.</span>
@@ -1031,6 +1037,41 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">_seen</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
         <span class="k">for</span> <span class="n">queue</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_subscribers</span><span class="p">:</span>
             <span class="n">queue</span><span class="o">.</span><span class="n">put_nowait</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_publish_reactions</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">room_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">raw</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Publish the reactions added to or removed from an event since it was last seen.</span>
+
+<span class="sd">        The timeline folds m.reaction events into the item they annotate and</span>
+<span class="sd">        re-sends that item, so changes come from comparing (key, sender) pairs.</span>
+<span class="sd">        Reactions made before the stream started are not reported as added.</span>
+<span class="sd">        """</span>
+        <span class="n">content</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">content</span>
+        <span class="n">current</span> <span class="o">=</span> <span class="p">{(</span><span class="n">r</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">sender_id</span><span class="p">):</span> <span class="n">s</span><span class="o">.</span><span class="n">timestamp</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">content</span><span class="o">.</span><span class="n">content</span><span class="o">.</span><span class="n">reactions</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">r</span><span class="o">.</span><span class="n">senders</span><span class="p">}</span> <span class="k">if</span> <span class="n">content</span><span class="o">.</span><span class="n">is_MSG_LIKE</span><span class="p">()</span> <span class="k">else</span> <span class="p">{}</span>
+        <span class="n">event_id</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"event_id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="n">previous</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reactions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">event_id</span><span class="p">,</span> <span class="nb">set</span><span class="p">())</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">current</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">previous</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_reactions</span><span class="p">[</span><span class="n">event_id</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">current</span><span class="p">)</span>
+        <span class="n">sender</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sender"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="n">message</span> <span class="o">=</span> <span class="n">MatrixMessage</span><span class="p">(</span>
+            <span class="nb">id</span><span class="o">=</span><span class="n">event_id</span><span class="p">,</span>
+            <span class="n">author</span><span class="o">=</span><span class="n">MatrixUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">sender</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">sender</span><span class="p">,</span> <span class="n">handle</span><span class="o">=</span><span class="n">sender</span><span class="p">)</span> <span class="k">if</span> <span class="n">sender</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+            <span class="n">channel</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_room_channel</span><span class="p">(</span><span class="n">room_id</span><span class="p">),</span>
+            <span class="n">backend</span><span class="o">=</span><span class="s2">"matrix"</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">changes</span> <span class="o">=</span> <span class="p">[(</span><span class="n">pair</span><span class="p">,</span> <span class="n">ReactionEventType</span><span class="o">.</span><span class="n">ADDED</span><span class="p">,</span> <span class="n">ts</span><span class="p">)</span> <span class="k">for</span> <span class="n">pair</span><span class="p">,</span> <span class="n">ts</span> <span class="ow">in</span> <span class="n">current</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">pair</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">previous</span> <span class="ow">and</span> <span class="n">ts</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_started_ms</span><span class="p">]</span>
+        <span class="n">changes</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">pair</span><span class="p">,</span> <span class="n">ReactionEventType</span><span class="o">.</span><span class="n">REMOVED</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">*</span> <span class="mi">1000</span><span class="p">))</span> <span class="k">for</span> <span class="n">pair</span> <span class="ow">in</span> <span class="n">previous</span> <span class="o">-</span> <span class="n">current</span><span class="o">.</span><span class="n">keys</span><span class="p">()]</span>
+        <span class="k">for</span> <span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">user_id</span><span class="p">),</span> <span class="n">event_type</span><span class="p">,</span> <span class="n">ts</span> <span class="ow">in</span> <span class="n">changes</span><span class="p">:</span>
+            <span class="n">reaction</span> <span class="o">=</span> <span class="n">ReactionEvent</span><span class="p">(</span>
+                <span class="n">message</span><span class="o">=</span><span class="n">message</span><span class="p">,</span>
+                <span class="n">user</span><span class="o">=</span><span class="n">MatrixUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">user_id</span><span class="p">,</span> <span class="n">handle</span><span class="o">=</span><span class="n">user_id</span><span class="p">),</span>
+                <span class="n">emoji</span><span class="o">=</span><span class="n">Emoji</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">key</span><span class="p">,</span> <span class="n">unicode</span><span class="o">=</span><span class="n">key</span><span class="p">),</span>
+                <span class="n">event_type</span><span class="o">=</span><span class="n">event_type</span><span class="p">,</span>
+                <span class="n">timestamp</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">fromtimestamp</span><span class="p">(</span><span class="n">ts</span> <span class="o">/</span> <span class="mi">1000</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">UTC</span><span class="p">),</span>
+                <span class="n">backend</span><span class="o">=</span><span class="s2">"matrix"</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">for</span> <span class="n">queue</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_subscribers</span><span class="p">:</span>
+                <span class="n">queue</span><span class="o">.</span><span class="n">put_nowait</span><span class="p">(</span><span class="n">reaction</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_on_send_queue</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">room_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">update</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">state</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_rooms</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">room_id</span><span class="p">)</span>
@@ -1607,18 +1648,34 @@ window.runMermaid = runMermaid;</script>
         <span class="n">skip_history</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">MatrixMessage</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Yield new room messages, decrypted, as the sync delivers them."""</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="n">aclosing</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">stream_events</span><span class="p">(</span><span class="n">channel</span><span class="o">=</span><span class="n">channel</span><span class="p">,</span> <span class="n">skip_own</span><span class="o">=</span><span class="n">skip_own</span><span class="p">,</span> <span class="n">skip_history</span><span class="o">=</span><span class="n">skip_history</span><span class="p">))</span> <span class="k">as</span> <span class="n">events</span><span class="p">:</span>
+            <span class="k">async</span> <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">events</span><span class="p">:</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">MatrixMessage</span><span class="p">):</span>
+                    <span class="k">yield</span> <span class="n">event</span></div>
+
+
+<div class="viewcode-block" id="MatrixBackend.stream_events">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.matrix.backend.MatrixBackend.stream_events">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_events</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">skip_own</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">skip_history</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="n">MatrixMessage</span> <span class="o">|</span> <span class="n">ReactionEvent</span><span class="p">,</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Yield new room messages and reaction changes as the sync delivers them."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
         <span class="n">channel_id</span> <span class="o">=</span> <span class="p">(</span><span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_room_state</span><span class="p">(</span><span class="n">channel</span><span class="p">))</span><span class="o">.</span><span class="n">room</span><span class="o">.</span><span class="n">id</span><span class="p">()</span> <span class="k">if</span> <span class="n">channel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
         <span class="n">queue</span><span class="p">:</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_subscribers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">queue</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
-                <span class="n">message</span> <span class="o">=</span> <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">get</span><span class="p">()</span>
-                <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="n">message</span><span class="o">.</span><span class="n">channel_id</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
+                <span class="n">event</span> <span class="o">=</span> <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">get</span><span class="p">()</span>
+                <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="n">event</span><span class="o">.</span><span class="n">channel_id</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
                     <span class="k">continue</span>
-                <span class="k">if</span> <span class="n">skip_own</span> <span class="ow">and</span> <span class="n">message</span><span class="o">.</span><span class="n">author_id</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot_user_id</span><span class="p">:</span>
+                <span class="n">own_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">user_id</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">ReactionEvent</span><span class="p">)</span> <span class="k">else</span> <span class="n">event</span><span class="o">.</span><span class="n">author_id</span>
+                <span class="k">if</span> <span class="n">skip_own</span> <span class="ow">and</span> <span class="n">own_id</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot_user_id</span><span class="p">:</span>
                     <span class="k">continue</span>
-                <span class="k">yield</span> <span class="n">message</span>
+                <span class="k">yield</span> <span class="n">event</span>
         <span class="k">except</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">:</span>
             <span class="k">return</span>
         <span class="k">finally</span><span class="p">:</span>

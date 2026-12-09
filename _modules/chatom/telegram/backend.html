@@ -663,7 +663,8 @@ window.runMermaid = runMermaid;</script>
 <span></span><span class="sd">"""Telegram backend implementation for chatom."""</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncIterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncGenerator</span><span class="p">,</span> <span class="n">AsyncIterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">getLogger</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">cast</span>
@@ -675,9 +676,12 @@ window.runMermaid = runMermaid;</script>
     <span class="n">BackendCapabilities</span><span class="p">,</span>
     <span class="n">Capability</span><span class="p">,</span>
     <span class="n">Channel</span><span class="p">,</span>
+    <span class="n">Emoji</span><span class="p">,</span>
     <span class="n">Message</span><span class="p">,</span>
     <span class="n">MessageType</span><span class="p">,</span>
     <span class="n">Presence</span><span class="p">,</span>
+    <span class="n">ReactionEvent</span><span class="p">,</span>
+    <span class="n">ReactionEventType</span><span class="p">,</span>
     <span class="n">User</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..format.telegram</span><span class="w"> </span><span class="kn">import</span> <span class="n">sanitize_telegram_html</span>
@@ -712,6 +716,34 @@ window.runMermaid = runMermaid;</script>
         <span class="p">}</span>
     <span class="p">)</span>
 <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_telegram_emoji</span><span class="p">(</span><span class="n">reaction</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Emoji</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Convert a python-telegram-bot ``ReactionType``."""</span>
+    <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">reaction</span><span class="p">,</span> <span class="s2">"emoji"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">Emoji</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">reaction</span><span class="o">.</span><span class="n">emoji</span><span class="p">,</span> <span class="n">unicode</span><span class="o">=</span><span class="n">reaction</span><span class="o">.</span><span class="n">emoji</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">reaction</span><span class="p">,</span> <span class="s2">"custom_emoji_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">Emoji</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">reaction</span><span class="o">.</span><span class="n">custom_emoji_id</span><span class="p">,</span> <span class="n">is_custom</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Emoji</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">reaction</span><span class="o">.</span><span class="n">type</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_telegram_reaction_events</span><span class="p">(</span><span class="n">update</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ReactionEvent</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Turn a ``MessageReactionUpdated`` into one event per emoji added or removed."""</span>
+    <span class="n">old</span><span class="p">,</span> <span class="n">new</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">update</span><span class="o">.</span><span class="n">old_reaction</span><span class="p">),</span> <span class="nb">set</span><span class="p">(</span><span class="n">update</span><span class="o">.</span><span class="n">new_reaction</span><span class="p">)</span>
+    <span class="n">message</span> <span class="o">=</span> <span class="n">TelegramMessage</span><span class="p">(</span>
+        <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">update</span><span class="o">.</span><span class="n">message_id</span><span class="p">),</span>
+        <span class="n">message_id</span><span class="o">=</span><span class="n">update</span><span class="o">.</span><span class="n">message_id</span><span class="p">,</span>
+        <span class="n">chat_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">update</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+        <span class="n">channel</span><span class="o">=</span><span class="n">TelegramChannel</span><span class="o">.</span><span class="n">from_telegram_chat</span><span class="p">(</span><span class="n">update</span><span class="o">.</span><span class="n">chat</span><span class="p">),</span>
+        <span class="n">backend</span><span class="o">=</span><span class="s2">"telegram"</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">user</span> <span class="o">=</span> <span class="n">TelegramUser</span><span class="o">.</span><span class="n">from_telegram_user</span><span class="p">(</span><span class="n">update</span><span class="o">.</span><span class="n">user</span><span class="p">)</span> <span class="k">if</span> <span class="n">update</span><span class="o">.</span><span class="n">user</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">changes</span> <span class="o">=</span> <span class="p">[(</span><span class="n">r</span><span class="p">,</span> <span class="n">ReactionEventType</span><span class="o">.</span><span class="n">ADDED</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">update</span><span class="o">.</span><span class="n">new_reaction</span> <span class="k">if</span> <span class="n">r</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">old</span><span class="p">]</span>
+    <span class="n">changes</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">r</span><span class="p">,</span> <span class="n">ReactionEventType</span><span class="o">.</span><span class="n">REMOVED</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">update</span><span class="o">.</span><span class="n">old_reaction</span> <span class="k">if</span> <span class="n">r</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">new</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">ReactionEvent</span><span class="p">(</span><span class="n">message</span><span class="o">=</span><span class="n">message</span><span class="p">,</span> <span class="n">user</span><span class="o">=</span><span class="n">user</span><span class="p">,</span> <span class="n">emoji</span><span class="o">=</span><span class="n">_telegram_emoji</span><span class="p">(</span><span class="n">r</span><span class="p">),</span> <span class="n">event_type</span><span class="o">=</span><span class="n">event_type</span><span class="p">,</span> <span class="n">timestamp</span><span class="o">=</span><span class="n">update</span><span class="o">.</span><span class="n">date</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s2">"telegram"</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">event_type</span> <span class="ow">in</span> <span class="n">changes</span>
+    <span class="p">]</span>
 
 
 <div class="viewcode-block" id="TelegramBackend">
@@ -1504,6 +1536,33 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        Yields:</span>
 <span class="sd">            TelegramMessage: Each message as it arrives.</span>
 <span class="sd">        """</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="n">aclosing</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">stream_events</span><span class="p">(</span><span class="n">channel</span><span class="o">=</span><span class="n">channel</span><span class="p">,</span> <span class="n">skip_own</span><span class="o">=</span><span class="n">skip_own</span><span class="p">,</span> <span class="n">skip_history</span><span class="o">=</span><span class="n">skip_history</span><span class="p">))</span> <span class="k">as</span> <span class="n">events</span><span class="p">:</span>
+            <span class="k">async</span> <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">events</span><span class="p">:</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">TelegramMessage</span><span class="p">):</span>
+                    <span class="k">yield</span> <span class="n">event</span></div>
+
+
+<div class="viewcode-block" id="TelegramBackend.stream_events">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.telegram.backend.TelegramBackend.stream_events">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_events</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">skip_own</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">skip_history</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="n">TelegramMessage</span> <span class="o">|</span> <span class="n">ReactionEvent</span><span class="p">,</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Stream messages and reactions in real-time using polling.</span>
+
+<span class="sd">        Telegram sends reaction updates in group chats only when the bot is an</span>
+<span class="sd">        administrator. Anonymous reactions, made on behalf of a chat, have no user.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            channel: Optional chat to filter events by.</span>
+<span class="sd">            skip_own: If True, skip messages and reactions from the bot itself.</span>
+<span class="sd">            skip_history: If True, skip old updates.</span>
+
+<span class="sd">        Yields:</span>
+<span class="sd">            TelegramMessage | ReactionEvent: Each event as it arrives.</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
 
         <span class="n">channel_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -1527,11 +1586,21 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">updates</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot</span><span class="o">.</span><span class="n">get_updates</span><span class="p">(</span>
                     <span class="n">offset</span><span class="o">=</span><span class="n">offset</span><span class="p">,</span>
                     <span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span>
-                    <span class="n">allowed_updates</span><span class="o">=</span><span class="p">[</span><span class="s2">"message"</span><span class="p">],</span>
+                    <span class="n">allowed_updates</span><span class="o">=</span><span class="p">[</span><span class="s2">"message"</span><span class="p">,</span> <span class="s2">"message_reaction"</span><span class="p">],</span>
                 <span class="p">)</span>
 
                 <span class="k">for</span> <span class="n">update</span> <span class="ow">in</span> <span class="n">updates</span><span class="p">:</span>
                     <span class="n">offset</span> <span class="o">=</span> <span class="n">update</span><span class="o">.</span><span class="n">update_id</span> <span class="o">+</span> <span class="mi">1</span>
+
+                    <span class="k">if</span> <span class="n">update</span><span class="o">.</span><span class="n">message_reaction</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="n">reacted</span> <span class="o">=</span> <span class="n">update</span><span class="o">.</span><span class="n">message_reaction</span>
+                        <span class="k">if</span> <span class="n">skip_own</span> <span class="ow">and</span> <span class="n">reacted</span><span class="o">.</span><span class="n">user</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">reacted</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">==</span> <span class="n">bot_user_id</span><span class="p">:</span>
+                            <span class="k">continue</span>
+                        <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">reacted</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
+                            <span class="k">continue</span>
+                        <span class="k">for</span> <span class="n">reaction</span> <span class="ow">in</span> <span class="n">_telegram_reaction_events</span><span class="p">(</span><span class="n">reacted</span><span class="p">):</span>
+                            <span class="k">yield</span> <span class="n">reaction</span>
+                        <span class="k">continue</span>
 
                     <span class="k">if</span> <span class="n">update</span><span class="o">.</span><span class="n">message</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                         <span class="k">continue</span>

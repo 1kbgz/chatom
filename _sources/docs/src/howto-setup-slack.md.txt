@@ -68,7 +68,9 @@ Replace the example manifest with the one below and pick the workspace that will
                 "message.channels",
                 "message.groups",
                 "message.im",
-                "message.mpim"
+                "message.mpim",
+                "reaction_added",
+                "reaction_removed"
             ]
         },
         "interactivity": {
@@ -85,7 +87,7 @@ The scopes cover everything the Slack backend can do: reading and sending messag
 
 ![Manifest editor with the workspace selector](../img/onboarding/slack/manifest.webp)
 
-Select **Next**. The review should list 22 scopes and 5 events. Select **Create**.
+Select **Next**. The review should list 22 scopes and 7 events. Select **Create**.
 
 ![Review your app dialog](../img/onboarding/slack/review.webp)
 

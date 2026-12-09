@@ -665,7 +665,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">OrderedDict</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncIterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncGenerator</span><span class="p">,</span> <span class="n">AsyncIterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">getLogger</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span>
@@ -679,11 +680,14 @@ window.runMermaid = runMermaid;</script>
     <span class="n">AttachmentType</span><span class="p">,</span>
     <span class="n">BackendCapabilities</span><span class="p">,</span>
     <span class="n">Channel</span><span class="p">,</span>
+    <span class="n">Emoji</span><span class="p">,</span>
     <span class="n">Image</span><span class="p">,</span>
     <span class="n">Message</span><span class="p">,</span>
     <span class="n">MessageType</span><span class="p">,</span>
     <span class="n">Organization</span><span class="p">,</span>
     <span class="n">PresenceStatus</span><span class="p">,</span>
+    <span class="n">ReactionEvent</span><span class="p">,</span>
+    <span class="n">ReactionEventType</span><span class="p">,</span>
     <span class="n">Thread</span><span class="p">,</span>
     <span class="n">User</span><span class="p">,</span>
 <span class="p">)</span>
@@ -698,6 +702,37 @@ window.runMermaid = runMermaid;</script>
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"SlackBackend"</span><span class="p">,)</span>
 
 <span class="n">_log</span> <span class="o">=</span> <span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_slack_reaction_event</span><span class="p">(</span><span class="n">event</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">skip_user_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">since_ts</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ReactionEvent</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Convert a ``reaction_added``/``reaction_removed`` event, or None if filtered out.</span>
+
+<span class="sd">    Reactions on files rather than messages are dropped.</span>
+<span class="sd">    """</span>
+    <span class="n">item</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"item"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"message"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">user_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">skip_user_id</span> <span class="ow">and</span> <span class="n">user_id</span> <span class="o">==</span> <span class="n">skip_user_id</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="n">item</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channel"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">event_ts</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"event_ts"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">since_ts</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">event_ts</span> <span class="ow">and</span> <span class="nb">float</span><span class="p">(</span><span class="n">event_ts</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">since_ts</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">item_user</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"item_user"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">ReactionEvent</span><span class="p">(</span>
+        <span class="n">message</span><span class="o">=</span><span class="n">SlackMessage</span><span class="p">(</span>
+            <span class="nb">id</span><span class="o">=</span><span class="n">item</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ts"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+            <span class="n">channel</span><span class="o">=</span><span class="n">SlackChannel</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">item</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channel"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)),</span>
+            <span class="n">author</span><span class="o">=</span><span class="n">SlackUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">item_user</span><span class="p">)</span> <span class="k">if</span> <span class="n">item_user</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="p">),</span>
+        <span class="n">user</span><span class="o">=</span><span class="n">SlackUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">user_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">user_id</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">emoji</span><span class="o">=</span><span class="n">Emoji</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"reaction"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)),</span>
+        <span class="n">event_type</span><span class="o">=</span><span class="n">ReactionEventType</span><span class="o">.</span><span class="n">ADDED</span> <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"reaction_added"</span> <span class="k">else</span> <span class="n">ReactionEventType</span><span class="o">.</span><span class="n">REMOVED</span><span class="p">,</span>
+        <span class="n">timestamp</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">fromtimestamp</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">event_ts</span><span class="p">),</span> <span class="n">tz</span><span class="o">=</span><span class="n">UTC</span><span class="p">)</span> <span class="k">if</span> <span class="n">event_ts</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">backend</span><span class="o">=</span><span class="s2">"slack"</span><span class="p">,</span>
+    <span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_slack_attachments</span><span class="p">(</span><span class="n">files</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Attachment</span><span class="p">]:</span>
@@ -1976,6 +2011,34 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        Yields:</span>
 <span class="sd">            Message: Each message as it arrives.</span>
 <span class="sd">        """</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="n">aclosing</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">stream_events</span><span class="p">(</span><span class="n">channel</span><span class="o">=</span><span class="n">channel</span><span class="p">,</span> <span class="n">skip_own</span><span class="o">=</span><span class="n">skip_own</span><span class="p">,</span> <span class="n">skip_history</span><span class="o">=</span><span class="n">skip_history</span><span class="p">))</span> <span class="k">as</span> <span class="n">events</span><span class="p">:</span>
+            <span class="k">async</span> <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">events</span><span class="p">:</span>
+                <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">event</span><span class="p">,</span> <span class="n">SlackMessage</span><span class="p">):</span>
+                    <span class="k">yield</span> <span class="n">event</span></div>
+
+
+<div class="viewcode-block" id="SlackBackend.stream_events">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.slack.backend.SlackBackend.stream_events">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_events</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">skip_own</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">skip_history</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="n">SlackMessage</span> <span class="o">|</span> <span class="n">ReactionEvent</span><span class="p">,</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Stream messages and reactions in real-time using Socket Mode.</span>
+
+<span class="sd">        Reactions arrive only when the Slack app subscribes to the</span>
+<span class="sd">        ``reaction_added`` and ``reaction_removed`` events, which need the</span>
+<span class="sd">        ``reactions:read`` scope.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            channel: Optional channel to filter events (ID string or Channel object).</span>
+<span class="sd">            skip_own: If True (default), skip messages and reactions from the bot itself.</span>
+<span class="sd">            skip_history: If True (default), skip events from before the stream started.</span>
+
+<span class="sd">        Yields:</span>
+<span class="sd">            SlackMessage | ReactionEvent: Each event as it arrives.</span>
+<span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
 
         <span class="c1"># Resolve channel ID if provided</span>
@@ -2002,7 +2065,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">stream_start_ts</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">()</span><span class="o">.</span><span class="n">timestamp</span><span class="p">()</span>  <span class="c1"># noqa: DTZ005</span>
 
         <span class="c1"># Create a queue for messages</span>
-        <span class="n">message_queue</span><span class="p">:</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">[</span><span class="n">SlackMessage</span><span class="p">]</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">()</span>
+        <span class="n">message_queue</span><span class="p">:</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">[</span><span class="n">SlackMessage</span> <span class="o">|</span> <span class="n">ReactionEvent</span><span class="p">]</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">()</span>
         <span class="n">stop_event</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Event</span><span class="p">()</span>
         <span class="c1"># Slack sends a message that mentions the bot twice, as a message event</span>
         <span class="c1"># and an app_mention event, and retries events it thinks were missed.</span>
@@ -2022,6 +2085,14 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">if</span> <span class="n">req</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"events_api"</span><span class="p">:</span>
                     <span class="n">event</span> <span class="o">=</span> <span class="n">req</span><span class="o">.</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"event"</span><span class="p">,</span> <span class="p">{})</span>
                     <span class="n">event_type</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span>
+
+                    <span class="k">if</span> <span class="n">event_type</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"reaction_added"</span><span class="p">,</span> <span class="s2">"reaction_removed"</span><span class="p">):</span>
+                        <span class="n">reaction</span> <span class="o">=</span> <span class="n">_slack_reaction_event</span><span class="p">(</span>
+                            <span class="n">event</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">,</span> <span class="n">bot_user_id</span> <span class="k">if</span> <span class="n">skip_own</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span> <span class="n">stream_start_ts</span> <span class="k">if</span> <span class="n">skip_history</span> <span class="k">else</span> <span class="kc">None</span>
+                        <span class="p">)</span>
+                        <span class="k">if</span> <span class="n">reaction</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                            <span class="k">await</span> <span class="n">message_queue</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">reaction</span><span class="p">)</span>
+                        <span class="k">return</span>
 
                     <span class="c1"># Handle message events</span>
                     <span class="k">if</span> <span class="n">event_type</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"message"</span><span class="p">,</span> <span class="s2">"app_mention"</span><span class="p">):</span>

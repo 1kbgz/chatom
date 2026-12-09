@@ -667,7 +667,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">abstractmethod</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncIterator</span><span class="p">,</span> <span class="n">Callable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncGenerator</span><span class="p">,</span> <span class="n">AsyncIterator</span><span class="p">,</span> <span class="n">Callable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">concurrent.futures</span><span class="w"> </span><span class="kn">import</span> <span class="n">ThreadPoolExecutor</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">cached_property</span>
@@ -693,6 +693,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">Message</span><span class="p">,</span>
     <span class="n">Organization</span><span class="p">,</span>
     <span class="n">Presence</span><span class="p">,</span>
+    <span class="n">ReactionEvent</span><span class="p">,</span>
     <span class="n">User</span><span class="p">,</span>
     <span class="n">UserRegistry</span><span class="p">,</span>
 <span class="p">)</span>
@@ -2222,6 +2223,49 @@ window.runMermaid = runMermaid;</script>
         <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">"This backend does not support message streaming"</span><span class="p">)</span>
         <span class="c1"># This is needed for type checking, but won't be reached</span>
         <span class="k">yield</span></div>
+
+
+<div class="viewcode-block" id="BackendBase.stream_events">
+<a class="viewcode-back" href="../../../docs/src/api-core.html#chatom.backend.backend.BackendBase.stream_events">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_events</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">skip_own</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="n">skip_history</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="n">Message</span> <span class="o">|</span> <span class="n">ReactionEvent</span><span class="p">,</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Stream incoming messages and reaction events over one connection.</span>
+
+<span class="sd">        Backends that receive reactions yield :class:`~chatom.base.ReactionEvent`</span>
+<span class="sd">        objects interleaved with messages from the same listener that</span>
+<span class="sd">        :meth:`stream_messages` uses. Use this instead of running a separate</span>
+<span class="sd">        stream for each event kind: platforms such as Slack spread events</span>
+<span class="sd">        across open connections, so two streams would each miss some.</span>
+
+<span class="sd">        The default yields only messages, from :meth:`stream_messages`.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            channel: Optional channel filter; a reaction matches when the</span>
+<span class="sd">                message it is on is in the channel.</span>
+<span class="sd">            skip_own: If True, skip messages and reactions from the bot itself.</span>
+<span class="sd">            skip_history: If True, skip events from before the stream started.</span>
+
+<span class="sd">        Yields:</span>
+<span class="sd">            Message | ReactionEvent: Each event as it arrives.</span>
+
+<span class="sd">        Example:</span>
+<span class="sd">            &gt;&gt;&gt; async for event in backend.stream_events():</span>
+<span class="sd">            ...     if isinstance(event, ReactionEvent):</span>
+<span class="sd">            ...         print(event.user_id, event.event_type, event.emoji)</span>
+<span class="sd">        """</span>
+        <span class="n">messages</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">stream_messages</span><span class="p">(</span><span class="n">channel</span><span class="o">=</span><span class="n">channel</span><span class="p">,</span> <span class="n">skip_own</span><span class="o">=</span><span class="n">skip_own</span><span class="p">,</span> <span class="n">skip_history</span><span class="o">=</span><span class="n">skip_history</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">async</span> <span class="k">for</span> <span class="n">message</span> <span class="ow">in</span> <span class="n">messages</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="n">message</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="c1"># Close the inner stream with this one, so its connection cleanup runs now.</span>
+            <span class="n">aclose</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">messages</span><span class="p">,</span> <span class="s2">"aclose"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">aclose</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">await</span> <span class="n">aclose</span><span class="p">()</span></div>
 
 
 <div class="viewcode-block" id="BackendBase.stream_interactions">

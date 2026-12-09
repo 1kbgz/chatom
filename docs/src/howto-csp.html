@@ -251,6 +251,9 @@
     <a href="#subscribe-to-messages">Subscribe to messages</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#subscribe-to-messages-and-reactions">Subscribe to messages and reactions</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#publish-messages-and-presence">Publish messages and presence</a>
   </li>
 </ul>
@@ -294,6 +297,17 @@
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">subscribe</span></code> produces a time series of message lists. Channel names are resolved when the backend connects.</p>
 </section>
+<section id="subscribe-to-messages-and-reactions">
+<h2>Subscribe to messages and reactions<a class="headerlink" href="#subscribe-to-messages-and-reactions" title="Link to this heading">¶</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@csp</span><span class="o">.</span><span class="n">graph</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">event_graph</span><span class="p">():</span>
+    <span class="n">events</span> <span class="o">=</span> <span class="n">adapter</span><span class="o">.</span><span class="n">subscribe_events</span><span class="p">(</span><span class="n">channels</span><span class="o">=</span><span class="p">{</span><span class="s2">"operations"</span><span class="p">})</span>
+    <span class="n">csp</span><span class="o">.</span><span class="n">print</span><span class="p">(</span><span class="s2">"messages"</span><span class="p">,</span> <span class="n">events</span><span class="o">.</span><span class="n">messages</span><span class="p">)</span>
+    <span class="n">csp</span><span class="o">.</span><span class="n">print</span><span class="p">(</span><span class="s2">"reactions"</span><span class="p">,</span> <span class="n">events</span><span class="o">.</span><span class="n">reactions</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">subscribe_events</span></code> reads messages and <code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.base.ReactionEvent</span></code> lists from one backend connection. Use it in place of <code class="docutils literal notranslate"><span class="pre">subscribe</span></code>, not beside it. Backends without reaction events only tick <code class="docutils literal notranslate"><span class="pre">messages</span></code>.</p>
+</section>
 <section id="publish-messages-and-presence">
 <h2>Publish messages and presence<a class="headerlink" href="#publish-messages-and-presence" title="Link to this heading">¶</a></h2>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@csp</span><span class="o">.</span><span class="n">graph</span>
@@ -305,7 +319,7 @@
     <span class="n">adapter</span><span class="o">.</span><span class="n">publish_presence</span><span class="p">(</span><span class="n">presence</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>The lower-level <a class="reference internal" href="api-integrations.html#chatom.csp.message_reader" title="chatom.csp.message_reader"><code class="xref py py-func docutils literal notranslate"><span class="pre">chatom.csp.message_reader()</span></code></a>, <a class="reference internal" href="api-integrations.html#chatom.csp.message_writer" title="chatom.csp.message_writer"><code class="xref py py-func docutils literal notranslate"><span class="pre">chatom.csp.message_writer()</span></code></a>, and <a class="reference internal" href="api-integrations.html#chatom.csp.interaction_reader" title="chatom.csp.interaction_reader"><code class="xref py py-func docutils literal notranslate"><span class="pre">chatom.csp.interaction_reader()</span></code></a> functions are available when graph composition does not need the wrapper.</p>
+<p>The lower-level <a class="reference internal" href="api-integrations.html#chatom.csp.message_reader" title="chatom.csp.message_reader"><code class="xref py py-func docutils literal notranslate"><span class="pre">chatom.csp.message_reader()</span></code></a>, <a class="reference internal" href="api-integrations.html#chatom.csp.event_reader" title="chatom.csp.event_reader"><code class="xref py py-func docutils literal notranslate"><span class="pre">chatom.csp.event_reader()</span></code></a>, <a class="reference internal" href="api-integrations.html#chatom.csp.message_writer" title="chatom.csp.message_writer"><code class="xref py py-func docutils literal notranslate"><span class="pre">chatom.csp.message_writer()</span></code></a>, and <a class="reference internal" href="api-integrations.html#chatom.csp.interaction_reader" title="chatom.csp.interaction_reader"><code class="xref py py-func docutils literal notranslate"><span class="pre">chatom.csp.interaction_reader()</span></code></a> functions are available when graph composition does not need the wrapper.</p>
 </section>
 </section>
 
@@ -344,6 +358,9 @@
     </svg><ul class="fd-toc-list">
   <li class="fd-toc-item" data-depth="1">
     <a href="#subscribe-to-messages">Subscribe to messages</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#subscribe-to-messages-and-reactions">Subscribe to messages and reactions</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#publish-messages-and-presence">Publish messages and presence</a>
