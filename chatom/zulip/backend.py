@@ -3,7 +3,9 @@
 import asyncio
 import base64
 import re
-from collections.abc import AsyncIterator
+from collections import OrderedDict
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing
 from datetime import UTC, datetime
 from io import BytesIO
 from typing import Any, ClassVar
@@ -22,6 +24,8 @@ from ..base import (
     Message,
     PresenceStatus,
     Reaction,
+    ReactionEvent,
+    ReactionEventType,
     Thread,
     User,
 )
@@ -38,6 +42,18 @@ __all__ = ("ZULIP_CAPABILITIES", "ZulipBackend")
 # @**Name**, @**Name|id**, and the silent @_**Name** forms of a user mention.
 _ZULIP_MENTION = re.compile(r"@_?\*\*(?P<name>[^*|]+?)(?:\|(?P<id>\d+))?\*\*")
 _ZULIP_WILDCARDS = {"all", "everyone", "stream", "channel", "topic"}
+
+
+def _zulip_emoji(name: str, code: str, reaction_type: str) -> Emoji:
+    return Emoji(name=name, id=code, is_custom=reaction_type == "realm_emoji")
+
+
+def _remember(message_channels: OrderedDict[str, Channel | None], message_id: str, channel: Channel | None) -> None:
+    """Record a message's channel, keeping the most recent 1000."""
+    message_channels[message_id] = channel
+    message_channels.move_to_end(message_id)
+    if len(message_channels) > 1000:
+        message_channels.popitem(last=False)
 
 
 class ZulipBackend(BackendBase):
@@ -295,7 +311,7 @@ class ZulipBackend(BackendBase):
             key = (item.get("emoji_name", ""), item.get("emoji_code", ""), item.get("reaction_type", ""))
             grouped_reactions.setdefault(key, []).append(self._user_from_api(item))
         reactions = [
-            Reaction(emoji=Emoji(name=name, id=code, is_custom=reaction_type == "realm_emoji"), count=len(users), users=users)
+            Reaction(emoji=_zulip_emoji(name, code, reaction_type), count=len(users), users=users)
             for (name, code, reaction_type), users in grouped_reactions.items()
         ]
 
@@ -623,23 +639,70 @@ class ZulipBackend(BackendBase):
         skip_history: bool = True,
     ) -> AsyncIterator[ZulipMessage]:
         """Long-poll Zulip's registered message event queue."""
+        async with aclosing(self.stream_events(channel=channel, skip_own=skip_own, skip_history=skip_history)) as events:
+            async for event in events:
+                if isinstance(event, ZulipMessage):
+                    yield event
+
+    async def _reaction_event(self, event: dict, message_channels: OrderedDict[str, Channel | None]) -> ReactionEvent:
+        message_id = str(event.get("message_id", ""))
+        if message_id not in message_channels:
+            request = {"anchor": int(message_id), "num_before": 0, "num_after": 0, "narrow": [], "apply_markdown": False}
+            try:
+                response = await self._call(self._client.get_messages, request)
+            except Exception:  # noqa: BLE001
+                response = {}
+            found = [item for item in response.get("messages", []) if str(item.get("id")) == message_id]
+            _remember(message_channels, message_id, self._message_from_api(found[0]).channel if found else None)
+        user_id = str(event.get("user_id", ""))
+        return ReactionEvent(
+            message=ZulipMessage(id=message_id, channel=message_channels[message_id]),
+            user=self.users.get_by_id(user_id) or ZulipUser(id=user_id),
+            emoji=_zulip_emoji(event.get("emoji_name", ""), event.get("emoji_code", ""), event.get("reaction_type", "")),
+            event_type=ReactionEventType.ADDED if event.get("op") == "add" else ReactionEventType.REMOVED,
+            timestamp=datetime.now(UTC),
+            backend="zulip",
+        )
+
+    async def stream_events(
+        self,
+        channel: str | Channel | None = None,
+        skip_own: bool = True,
+        skip_history: bool = True,
+    ) -> AsyncGenerator[ZulipMessage | ReactionEvent, None]:
+        """Long-poll Zulip's registered message and reaction event queue.
+
+        Reaction events name only the message, so its channel comes from
+        messages seen on this stream or, failing that, one message fetch.
+        """
         self._ensure_connected()
         channel_id = await self._resolve_channel_id(channel) if channel is not None else None
         channel_obj = await self.fetch_channel(id=channel_id) if channel_id else None
         narrow = [["stream", channel_obj.name if channel_obj and channel_obj.name else channel_id]] if channel_id else []
-        registration = await self._call(self._client.register, ["message"], narrow)
+        registration = await self._call(self._client.register, ["message", "reaction"], narrow)
         queue_id = registration["queue_id"]
         last_event_id = registration.get("last_event_id", -1)
+        # Zulip applies the narrow to message events only, so reactions are filtered here.
+        message_channels: OrderedDict[str, Channel | None] = OrderedDict()
         try:
             while True:
                 response = await self._call(self._client.get_events, queue_id=queue_id, last_event_id=last_event_id)
                 for event in response.get("events", []):
                     last_event_id = max(last_event_id, event.get("id", last_event_id))
+                    if event.get("type") == "reaction":
+                        reaction = await self._reaction_event(event, message_channels)
+                        if channel_id and reaction.channel_id != channel_id:
+                            continue
+                        if skip_own and self._bot_user_id and reaction.user_id == self._bot_user_id:
+                            continue
+                        yield reaction
+                        continue
                     if event.get("type") != "message":
                         continue
                     # A message event carries the bot's flags beside the message, not in it.
                     message = self._message_from_api({**event.get("message", {}), "flags": event.get("flags", [])})
                     await self._resolve_named_mentions(message)
+                    _remember(message_channels, message.id, message.channel)
                     if channel_id and message.channel_id != channel_id:
                         continue
                     if skip_own and self._bot_user_id and message.author_id == self._bot_user_id:

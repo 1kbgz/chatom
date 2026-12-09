@@ -31,13 +31,14 @@ except ImportError:
 if HAS_CSP:
     from .adapter import BackendAdapter
     from .interactions import interaction_reader
-    from .nodes import message_reader, message_writer
+    from .nodes import event_reader, message_reader, message_writer
     from .runner import BackendRunner
 
     __all__ = (
         "HAS_CSP",
         "BackendAdapter",
         "BackendRunner",
+        "event_reader",
         "interaction_reader",
         "message_reader",
         "message_writer",
@@ -50,6 +51,10 @@ else:
         raise ImportError("csp is not installed. Install with: pip install csp")
 
     def message_reader(*args, **kwargs):
+        """Placeholder when csp is not installed."""
+        raise ImportError("csp is not installed. Install with: pip install csp")
+
+    def event_reader(*args, **kwargs):
         """Placeholder when csp is not installed."""
         raise ImportError("csp is not installed. Install with: pip install csp")
 

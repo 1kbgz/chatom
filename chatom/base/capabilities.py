@@ -276,7 +276,8 @@ SLACK_CAPABILITIES = BackendCapabilities(
 # EMOJI_REACTIONS is deliberately absent. Symphony users can react with emoji,
 # but the public Agent and Pod REST APIs expose no endpoint for a bot to add or
 # remove a reaction, so add_reaction raises. The capability gates bot operations,
-# so declaring it would advertise a tool that always fails.
+# so declaring it would advertise a tool that always fails. The datafeed has no
+# reaction event either, so stream_events yields Symphony messages only.
 SYMPHONY_CAPABILITIES = BackendCapabilities(
     capabilities=frozenset(
         {

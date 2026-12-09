@@ -10,6 +10,7 @@ import logging
 import threading
 from collections.abc import Callable
 from queue import Queue
+from typing import NamedTuple
 
 import csp
 from csp import ts
@@ -17,12 +18,15 @@ from csp.impl.pushadapter import PushInputAdapter
 from csp.impl.wiring import py_push_adapter_def
 
 from ..backend import BackendBase
-from ..base import Channel, Message, Presence
+from ..base import Channel, Message, Presence, ReactionEvent
 from .runner import BackendRunner
 
 __all__ = (
+    "EventReaderPushAdapter",
+    "EventStreams",
     "MessageReaderPushAdapter",
     "_send_messages_thread",
+    "event_reader",
     "message_reader",
     "message_writer",
 )
@@ -143,11 +147,7 @@ class MessageReaderPushAdapterImpl(PushInputAdapter):
                 # TODO: Support multiple channels with asyncio.gather
                 for channel_id in self._resolved_channel_ids:
                     log.debug(f"Starting to stream messages from channel {channel_id}")
-                    stream = thread_backend.stream_messages(
-                        channel=channel_id,
-                        skip_own=self._skip_own,
-                        skip_history=self._skip_history,
-                    )
+                    stream = self._stream(thread_backend, channel_id)
                     await self._consume_stream(stream)
                     log.debug(f"Stream from channel {channel_id} ended")
                     if not self._running_event.is_set() or self._shutdown_event.is_set():
@@ -155,10 +155,7 @@ class MessageReaderPushAdapterImpl(PushInputAdapter):
             else:
                 # Stream all messages
                 log.debug("Starting to stream all messages")
-                stream = thread_backend.stream_messages(
-                    skip_own=self._skip_own,
-                    skip_history=self._skip_history,
-                )
+                stream = self._stream(thread_backend, None)
                 await self._consume_stream(stream)
                 log.debug("Stream all messages ended")
         finally:
@@ -167,6 +164,9 @@ class MessageReaderPushAdapterImpl(PushInputAdapter):
                 await queue_task
             except asyncio.CancelledError:
                 pass
+
+    def _stream(self, backend: BackendBase, channel_id: str | None):
+        return backend.stream_messages(channel=channel_id, skip_own=self._skip_own, skip_history=self._skip_history)
 
     async def _consume_stream(self, stream, timeout: float = 30.0):
         """Consume an async stream with shutdown and timeout support.
@@ -184,7 +184,7 @@ class MessageReaderPushAdapterImpl(PushInputAdapter):
             async for message in stream:
                 if not self._running_event.is_set():
                     break
-                log.debug(f"Received message: {message.id}")
+                log.debug("Received %s", type(message).__name__)
                 self._message_queue.put(message)
 
         consumer = asyncio.create_task(drain_to_queue())
@@ -279,6 +279,81 @@ MessageReaderPushAdapter = py_push_adapter_def(
     skip_history=bool,
     memoize=False,
 )
+
+
+class EventReaderPushAdapterImpl(MessageReaderPushAdapterImpl):
+    """Push messages and reaction events from one backend connection to CSP."""
+
+    def _stream(self, backend: BackendBase, channel_id: str | None):
+        return backend.stream_events(channel=channel_id, skip_own=self._skip_own, skip_history=self._skip_history)
+
+
+EventReaderPushAdapter = py_push_adapter_def(
+    "EventReaderPushAdapter",
+    EventReaderPushAdapterImpl,
+    ts[list[object]],
+    backend=object,
+    channels=set,
+    skip_own=bool,
+    skip_history=bool,
+    memoize=False,
+)
+
+
+class EventStreams(NamedTuple):
+    """Messages and reaction events read from one backend connection."""
+
+    messages: ts[list[Message]]
+    reactions: ts[list[ReactionEvent]]
+
+
+def _messages(events: list[object]) -> list[Message]:
+    return [event for event in events if isinstance(event, Message)]
+
+
+def _reactions(events: list[object]) -> list[ReactionEvent]:
+    return [event for event in events if isinstance(event, ReactionEvent)]
+
+
+def _nonempty(batches):
+    return csp.filter(csp.apply(batches, bool, bool), batches)
+
+
+def event_reader(
+    backend: BackendBase,
+    channels: set[str] | None = None,
+    skip_own: bool = True,
+    skip_history: bool = True,
+) -> EventStreams:
+    """Read messages and reaction events from a chatom backend over one connection.
+
+    Args:
+        backend: The chatom backend to read from.
+        channels: Optional set of channels to filter. Can be IDs or names;
+            names will be resolved to IDs at connection time.
+        skip_own: If True, skip messages and reactions from the bot itself.
+        skip_history: If True, skip events before the stream started.
+
+    Returns:
+        ``messages`` and ``reactions`` time series of lists. Each ticks only
+        when a batch holds at least one event of its kind.
+
+    Example:
+        >>> @csp.graph
+        ... def my_graph():
+        ...     events = event_reader(backend)
+        ...     csp.print("Reaction", events.reactions)
+    """
+    events = EventReaderPushAdapter(
+        backend=backend,
+        channels=channels or set(),
+        skip_own=skip_own,
+        skip_history=skip_history,
+    )
+    return EventStreams(
+        messages=_nonempty(csp.apply(events, _messages, list[Message])),
+        reactions=_nonempty(csp.apply(events, _reactions, list[ReactionEvent])),
+    )
 
 
 def message_reader(

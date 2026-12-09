@@ -1,4 +1,4 @@
-"""Tests for Slack Socket Mode events in SlackBackend.stream_messages."""
+"""Tests for Slack Socket Mode events in SlackBackend.stream_messages and stream_events."""
 
 import asyncio
 from types import SimpleNamespace
@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from chatom.base import User
+from chatom.base import ReactionEvent, ReactionEventType, User
 from chatom.slack import SlackBackend, SlackConfig
 
 
@@ -32,8 +32,20 @@ def _request(event_type: str, ts: str, channel: str = "C1", text: str = "<@UBOT>
     return SimpleNamespace(type="events_api", envelope_id=f"{event_type}-{ts}", payload={"event": event})
 
 
-async def _stream(requests: list[SimpleNamespace], key=lambda message: message.id) -> list:
-    """Feed ``requests`` to the stream's listener and return ``key`` of each message yielded."""
+def _reaction(event_type: str, user: str = "U1", channel: str = "C1", item_type: str = "message", event_ts: str = "2.000100") -> SimpleNamespace:
+    event = {
+        "type": event_type,
+        "user": user,
+        "reaction": "thumbsup",
+        "item_user": "UBOT",
+        "item": {"type": item_type, "channel": channel, "ts": "1.000100"},
+        "event_ts": event_ts,
+    }
+    return SimpleNamespace(type="events_api", envelope_id=f"{event_type}-{user}-{channel}", payload={"event": event})
+
+
+async def _stream(requests: list[SimpleNamespace], key=lambda message: message.id, method: str = "stream_messages", **kwargs) -> list:
+    """Feed ``requests`` to the stream's listener and return ``key`` of each event yielded."""
     real_sleep = asyncio.sleep
 
     async def no_wait(delay, *args, **kwargs):
@@ -49,9 +61,10 @@ async def _stream(requests: list[SimpleNamespace], key=lambda message: message.i
         patch.object(SlackBackend, "get_bot_info", AsyncMock(return_value=User(id="UBOT"))),
         patch.object(SlackBackend, "_fetch_user_by_id", AsyncMock(return_value=None)),
         patch.object(SlackBackend, "_fetch_channel_by_id", AsyncMock(return_value=None)),
+        patch.object(SlackBackend, "_resolve_channel_id", AsyncMock(side_effect=lambda channel: channel)),
         patch("chatom.slack.backend.asyncio.sleep", no_wait),
     ):
-        stream = backend.stream_messages(skip_history=False)
+        stream = getattr(backend, method)(**{"skip_history": False, **kwargs})
         first = asyncio.ensure_future(stream.__anext__())
         while FakeSocketModeClient.instance is None or not FakeSocketModeClient.instance.socket_mode_request_listeners:
             await real_sleep(0)
@@ -90,3 +103,42 @@ async def test_streamed_text_is_unescaped_and_typed_markup_is_not_a_mention():
     [message] = await _stream([request], key=lambda message: message)
     assert message.content == "<@U9> a < b <@U2>"
     assert [user.id for user in message.mentions] == ["U2"]
+
+
+@pytest.mark.asyncio
+async def test_reactions_and_messages_share_the_event_stream():
+    events = await _stream(
+        [_request("message", "1.000100"), _reaction("reaction_added"), _reaction("reaction_removed")], key=lambda event: event, method="stream_events"
+    )
+    message, added, removed = events
+    assert message.id == "1.000100"
+    assert isinstance(added, ReactionEvent)
+    assert added.event_type == ReactionEventType.ADDED
+    assert removed.event_type == ReactionEventType.REMOVED
+    assert (added.user_id, added.emoji.name, added.message_id, added.channel_id, added.backend) == ("U1", "thumbsup", "1.000100", "C1", "slack")
+    assert added.message.author_id == "UBOT"
+
+
+@pytest.mark.asyncio
+async def test_reactions_are_filtered_like_messages():
+    requests = [
+        _reaction("reaction_added", user="UBOT"),
+        _reaction("reaction_added", channel="C2"),
+        _reaction("reaction_added", item_type="file"),
+        _reaction("reaction_added", user="U2"),
+    ]
+    events = await _stream(requests, key=lambda event: event.user_id, method="stream_events", channel="C1")
+    assert events == ["U2"]
+
+
+@pytest.mark.asyncio
+async def test_reactions_from_before_the_stream_are_skipped_with_history():
+    events = await _stream(
+        [_reaction("reaction_added", event_ts="1.0"), _request("message", "9999999999.000100")], method="stream_events", skip_history=True
+    )
+    assert events == ["9999999999.000100"]
+
+
+@pytest.mark.asyncio
+async def test_stream_messages_ignores_reactions():
+    assert await _stream([_reaction("reaction_added"), _request("message", "1.000100")]) == ["1.000100"]

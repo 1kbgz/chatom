@@ -111,6 +111,7 @@ class ReactionEvent(BaseModel):
         emoji: The emoji that was added/removed.
         event_type: Whether the reaction was added or removed.
         timestamp: When the reaction event occurred.
+        backend: Name of the backend that produced this event.
 
     Example:
         >>> # Handle a reaction event in a bot
@@ -136,6 +137,10 @@ class ReactionEvent(BaseModel):
     timestamp: datetime | None = Field(
         default=None,
         description="When the reaction event occurred.",
+    )
+    backend: str = Field(
+        default="",
+        description="Backend that produced this event.",
     )
 
     @property

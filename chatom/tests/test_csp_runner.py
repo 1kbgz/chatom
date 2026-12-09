@@ -11,7 +11,7 @@ pytest.importorskip("csp")
 
 import csp
 
-from chatom.base import Channel, Interaction, Message, User
+from chatom.base import Channel, Emoji, Interaction, Message, ReactionEvent, ReactionEventType, User
 from chatom.csp import BackendAdapter, BackendRunner, interaction_reader
 from chatom.csp.nodes import MessageReaderPushAdapterImpl, _send_messages_thread, _set_presence_thread
 
@@ -234,6 +234,43 @@ def test_interaction_reader_uses_the_shared_connection():
     assert seen == ["approve"]
     assert config.connects == 1
     assert config.sent == ["hi"]
+
+
+def test_subscribe_events_splits_one_stream_into_messages_and_reactions():
+    config = CountingConfig()
+    opened: list[dict] = []
+
+    class ReactingBackend(CountingBackend):
+        async def stream_events(self, channel=None, skip_own=True, skip_history=True):
+            opened.append({"channel": channel, "skip_own": skip_own, "skip_history": skip_history})
+            yield Message(id="in1", channel=Channel(id="c"), content="ping", author=User(id="u"))
+            yield ReactionEvent(
+                message=Message(id="in1", channel=Channel(id="c")), user=User(id="u"), emoji=Emoji(name="+1"), event_type=ReactionEventType.ADDED
+            )
+            await asyncio.Event().wait()
+
+    adapter = BackendAdapter(ReactingBackend(config))
+    messages: list[str] = []
+    reactions: list[str] = []
+
+    @csp.node
+    def collect(events: csp.ts[list[Message]], reacted: csp.ts[list[ReactionEvent]]):
+        if csp.ticked(events):
+            messages.extend(message.content for message in events)
+        if csp.ticked(reacted):
+            reactions.extend(event.emoji.name for event in reacted)
+
+    @csp.graph
+    def graph():
+        events = adapter.subscribe_events(skip_history=False)
+        collect(events.messages, events.reactions)
+
+    csp.run(graph, starttime=datetime.now(UTC), endtime=timedelta(seconds=0.5), realtime=True)
+
+    assert messages == ["ping"]
+    assert reactions == ["+1"]
+    assert opened == [{"channel": None, "skip_own": True, "skip_history": False}]
+    assert config.connects == 1
 
 
 def test_writer_keeps_sending_after_a_failed_message():

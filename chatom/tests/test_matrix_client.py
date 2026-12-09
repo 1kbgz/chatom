@@ -8,6 +8,7 @@ import pytest
 
 sdk = pytest.importorskip("matrix_sdk_python")
 
+from chatom.base import ReactionEventType
 from chatom.matrix import MatrixBackend, MatrixConfig
 from chatom.matrix.backend import _apply_diff
 
@@ -23,9 +24,24 @@ class FakeHandle:
         self.cancelled = True
 
 
+class FakeContent:
+    """A MSG_LIKE timeline item content carrying only its reactions."""
+
+    def __init__(self, reactions):
+        self.content = type("MsgLike", (), {"reactions": reactions})()
+
+    def is_MSG_LIKE(self):
+        return True
+
+
+def reaction(key, *senders):
+    return sdk.Reaction(key=key, senders=[sdk.ReactionSenderData(sender_id=sender, timestamp=ts) for sender, ts in senders])
+
+
 class FakeEvent:
-    def __init__(self, event_id, sender, body, timestamp=None, raw=None, edit=None):
+    def __init__(self, event_id, sender, body, timestamp=None, raw=None, edit=None, reactions=()):
         self.is_remote = True
+        self.content = FakeContent(list(reactions))
         self.event_or_transaction_id = sdk.EventOrTransactionId.EVENT_ID(event_id=event_id)
         self.timestamp = timestamp if timestamp is not None else int(time.time() * 1000) + 1000
         raw = raw or {
@@ -336,6 +352,72 @@ async def test_stream_yields_decrypted_messages(client, tmp_path):
     assert received[0].content == "hello bot"
     assert [user.id for user in received[0].mentions] == [BOT]
     assert received[0].channel_id == ROOM
+    await backend.disconnect()
+
+
+@pytest.mark.asyncio
+async def test_stream_events_reports_reaction_changes(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    timeline = client.get_room(ROOM).timeline_obj
+    received = []
+
+    async def consume():
+        async for event in backend.stream_events():
+            received.append(event)
+
+    task = asyncio.ensure_future(consume())
+    await settle()
+    later = int(time.time() * 1000) + 1000
+    before = reaction("👍", ("@alice:example.org", 0))
+    timeline.listener.on_update([sdk.TimelineDiff.RESET(values=[item("$old", sender=BOT, timestamp=0, reactions=[before])])])
+    await settle()
+    both = [reaction("👍", ("@alice:example.org", 0), ("@carol:example.org", later), (BOT, later))]
+    timeline.listener.on_update([sdk.TimelineDiff.SET(index=0, value=item("$old", sender=BOT, timestamp=0, reactions=both))])
+    await settle()
+    after = [reaction("👍", ("@carol:example.org", later), (BOT, later))]
+    timeline.listener.on_update([sdk.TimelineDiff.SET(index=0, value=item("$old", sender=BOT, timestamp=0, reactions=after))])
+    await settle()
+    task.cancel()
+    await settle()
+
+    added, removed = received
+    assert (added.event_type, added.user_id, added.emoji.unicode, added.message_id, added.channel_id) == (
+        ReactionEventType.ADDED,
+        "@carol:example.org",
+        "👍",
+        "$old",
+        ROOM,
+    )
+    assert added.message.author_id == BOT
+    assert (removed.event_type, removed.user_id) == (ReactionEventType.REMOVED, "@alice:example.org")
+    await backend.disconnect()
+
+
+@pytest.mark.asyncio
+async def test_stream_messages_ignores_reactions(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    timeline = client.get_room(ROOM).timeline_obj
+    received = []
+
+    async def consume():
+        async for message in backend.stream_messages():
+            received.append(message)
+
+    task = asyncio.ensure_future(consume())
+    await settle()
+    later = int(time.time() * 1000) + 1000
+    timeline.listener.on_update([sdk.TimelineDiff.RESET(values=[item("$old", timestamp=0)])])
+    timeline.listener.on_update(
+        [sdk.TimelineDiff.SET(index=0, value=item("$old", timestamp=0, reactions=[reaction("👍", ("@carol:example.org", later))]))]
+    )
+    timeline.listener.on_update([sdk.TimelineDiff.PUSH_BACK(value=item("$new", body="hello bot"))])
+    await settle()
+    task.cancel()
+    await settle()
+
+    assert [message.id for message in received] == ["$new"]
     await backend.disconnect()
 
 

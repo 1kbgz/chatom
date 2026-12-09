@@ -9,7 +9,7 @@ import pytest
 from pydantic import SecretStr, ValidationError
 
 from chatom import AttachmentDownloadLimitError
-from chatom.base import Attachment, Channel, ChannelType, Message, Presence, PresenceStatus, Thread, User
+from chatom.base import Attachment, Channel, ChannelType, Message, Presence, PresenceStatus, ReactionEventType, Thread, User
 from chatom.base.conversion import get_backend_type
 from chatom.zulip import (
     MockZulipBackend,
@@ -1043,6 +1043,62 @@ async def test_set_presence_maps_to_native_status(recording, status, native):
     assert recording._client.calls == [("update_presence", {"status": native, "ping_only": False, "new_user_input": True})]
 
 
+def reaction_event(event_id, message_id, *, op="add", user_id=3):
+    return {
+        "id": event_id,
+        "type": "reaction",
+        "op": op,
+        "user_id": user_id,
+        "message_id": message_id,
+        "emoji_name": "thumbs_up",
+        "emoji_code": "1f44d",
+        "reaction_type": "unicode_emoji",
+    }
+
+
+@pytest.mark.asyncio
+async def test_stream_events_yields_reactions_with_their_message_channel(recording):
+    await recording.connect()
+    recording._client.event_batches = [[stream_event(1, 50), reaction_event(2, 50), reaction_event(3, 41, op="remove")]]
+    stream = recording.stream_events()
+
+    message, added, removed = [await anext(stream) for _ in range(3)]
+    await stream.aclose()
+
+    assert message.id == "50"
+    assert (added.event_type, added.message_id, added.channel_id, added.user_id, added.backend) == (ReactionEventType.ADDED, "50", "7", "3", "zulip")
+    assert (added.emoji.name, added.emoji.id, added.emoji.is_custom) == ("thumbs_up", "1f44d", False)
+    # 41 was never streamed, so its channel comes from fetching the message.
+    assert (removed.event_type, removed.channel_id) == (ReactionEventType.REMOVED, "7")
+    assert recording._client.last_message_request["anchor"] == 41
+
+
+@pytest.mark.asyncio
+async def test_stream_events_filters_reactions_by_channel_and_own_user(recording):
+    await recording.connect()
+    recording._client.event_batches = [
+        [stream_event(1, 60, stream_id=9), reaction_event(2, 60), reaction_event(3, 41, user_id=1), reaction_event(4, 41, user_id=2)],
+    ]
+    stream = recording.stream_events(channel="7")
+
+    reaction = await anext(stream)
+    await stream.aclose()
+
+    assert (reaction.message_id, reaction.user_id) == ("41", "2")
+
+
+@pytest.mark.asyncio
+async def test_stream_messages_skips_reactions(recording):
+    await recording.connect()
+    recording._client.event_batches = [[reaction_event(1, 41), stream_event(2, 52)]]
+    stream = recording.stream_messages()
+
+    message = await anext(stream)
+    await stream.aclose()
+
+    assert message.id == "52"
+
+
 @pytest.mark.asyncio
 async def test_stream_messages_filters_events_and_advances_cursor(recording):
     await recording.connect()
@@ -1062,7 +1118,7 @@ async def test_stream_messages_filters_events_and_advances_cursor(recording):
     await stream.aclose()
 
     assert (first.id, second.id) == ("52", "53")
-    assert recording._client.register_args == (["message"], [["stream", "Denmark"]])
+    assert recording._client.register_args == (["message", "reaction"], [["stream", "Denmark"]])
     assert [kwargs["last_event_id"] for kwargs in recording._client.event_kwargs] == [-1, 4]
     assert recording._client.deregistered == "queue-1"
 
@@ -1078,7 +1134,7 @@ async def test_stream_messages_can_include_own_messages_across_all_channels(reco
 
     assert message.id == "60"
     assert message.author.id == "1"
-    assert recording._client.register_args == (["message"], [])
+    assert recording._client.register_args == (["message", "reaction"], [])
 
 
 @pytest.mark.asyncio

@@ -5,7 +5,7 @@ This module provides the base class that all backends must implement.
 
 import asyncio
 from abc import abstractmethod
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import cached_property
@@ -31,6 +31,7 @@ from ..base import (
     Message,
     Organization,
     Presence,
+    ReactionEvent,
     User,
     UserRegistry,
 )
@@ -1454,6 +1455,46 @@ class BackendBase(BaseModel):
         raise NotImplementedError("This backend does not support message streaming")
         # This is needed for type checking, but won't be reached
         yield
+
+    async def stream_events(
+        self,
+        channel: str | Channel | None = None,
+        skip_own: bool = True,
+        skip_history: bool = True,
+    ) -> AsyncGenerator[Message | ReactionEvent, None]:
+        """Stream incoming messages and reaction events over one connection.
+
+        Backends that receive reactions yield :class:`~chatom.base.ReactionEvent`
+        objects interleaved with messages from the same listener that
+        :meth:`stream_messages` uses. Use this instead of running a separate
+        stream for each event kind: platforms such as Slack spread events
+        across open connections, so two streams would each miss some.
+
+        The default yields only messages, from :meth:`stream_messages`.
+
+        Args:
+            channel: Optional channel filter; a reaction matches when the
+                message it is on is in the channel.
+            skip_own: If True, skip messages and reactions from the bot itself.
+            skip_history: If True, skip events from before the stream started.
+
+        Yields:
+            Message | ReactionEvent: Each event as it arrives.
+
+        Example:
+            >>> async for event in backend.stream_events():
+            ...     if isinstance(event, ReactionEvent):
+            ...         print(event.user_id, event.event_type, event.emoji)
+        """
+        messages = self.stream_messages(channel=channel, skip_own=skip_own, skip_history=skip_history)
+        try:
+            async for message in messages:
+                yield message
+        finally:
+            # Close the inner stream with this one, so its connection cleanup runs now.
+            aclose = getattr(messages, "aclose", None)
+            if aclose is not None:
+                await aclose()
 
     async def stream_interactions(
         self,

@@ -14,7 +14,7 @@ from csp import ts
 
 from ..backend import BackendBase
 from ..base import Message
-from .nodes import MessageReaderPushAdapter, _send_messages_thread, _set_presence_thread
+from .nodes import EventStreams, MessageReaderPushAdapter, _send_messages_thread, _set_presence_thread, event_reader
 
 __all__ = ("BackendAdapter",)
 
@@ -88,6 +88,40 @@ class BackendAdapter:
         """
         return MessageReaderPushAdapter(
             backend=self._backend,
+            channels=channels or set(),
+            skip_own=skip_own,
+            skip_history=skip_history,
+        )
+
+    def subscribe_events(
+        self,
+        channels: set[str] | None = None,
+        skip_own: bool = True,
+        skip_history: bool = True,
+    ) -> EventStreams:
+        """Subscribe to messages and reaction events over one backend connection.
+
+        Use this rather than :meth:`subscribe` when reactions are wanted too;
+        both come from the backend's ``stream_events``, so they share one
+        listener. Backends that do not receive reactions only tick ``messages``.
+
+        Args:
+            channels: Optional set of channels to filter. Can be IDs or names;
+                names will be resolved to IDs at connection time.
+            skip_own: If True, skip messages and reactions from the bot itself.
+            skip_history: If True, skip events before stream started.
+
+        Returns:
+            ``messages`` and ``reactions`` time series of lists.
+
+        Example:
+            >>> @csp.graph
+            ... def my_graph():
+            ...     events = adapter.subscribe_events()
+            ...     csp.print("Reactions", events.reactions)
+        """
+        return event_reader(
+            self._backend,
             channels=channels or set(),
             skip_own=skip_own,
             skip_history=skip_history,

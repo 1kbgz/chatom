@@ -455,3 +455,40 @@ class TestAuthorizationResult:
         else:
             passed = False
         assert passed is True
+
+
+class TestStreamEventsDefault:
+    """A backend that only implements ``stream_messages`` streams its messages as events."""
+
+    @pytest.mark.asyncio
+    async def test_yields_messages_with_the_same_filters(self):
+        from chatom.backend import BackendBase
+
+        seen_kwargs = []
+
+        class Stub(BackendBase):
+            name = "stub"
+
+            async def connect(self):
+                pass
+
+            async def disconnect(self):
+                pass
+
+            async def fetch_user(self, *args, **kwargs):
+                return None
+
+            async def fetch_channel(self, *args, **kwargs):
+                return None
+
+            async def fetch_messages(self, *args, **kwargs):
+                return []
+
+            async def stream_messages(self, channel=None, skip_own=True, skip_history=True):
+                seen_kwargs.append((channel, skip_own, skip_history))
+                yield Message(id="m1")
+
+        events = [event async for event in Stub().stream_events(channel="c", skip_own=False)]
+
+        assert [event.id for event in events] == ["m1"]
+        assert seen_kwargs == [("c", False, True)]

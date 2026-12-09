@@ -3,7 +3,8 @@
 import asyncio
 import re
 from collections import OrderedDict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import aclosing
 from datetime import UTC, datetime
 from logging import getLogger
 from typing import Any, ClassVar
@@ -17,11 +18,14 @@ from ..base import (
     AttachmentType,
     BackendCapabilities,
     Channel,
+    Emoji,
     Image,
     Message,
     MessageType,
     Organization,
     PresenceStatus,
+    ReactionEvent,
+    ReactionEventType,
     Thread,
     User,
 )
@@ -36,6 +40,37 @@ from .user import SlackUser
 __all__ = ("SlackBackend",)
 
 _log = getLogger(__name__)
+
+
+def _slack_reaction_event(event: dict, channel_id: str | None, skip_user_id: str | None, since_ts: float | None) -> ReactionEvent | None:
+    """Convert a ``reaction_added``/``reaction_removed`` event, or None if filtered out.
+
+    Reactions on files rather than messages are dropped.
+    """
+    item = event.get("item") or {}
+    if item.get("type") != "message":
+        return None
+    user_id = event.get("user") or ""
+    if skip_user_id and user_id == skip_user_id:
+        return None
+    if channel_id and item.get("channel") != channel_id:
+        return None
+    event_ts = event.get("event_ts")
+    if since_ts is not None and event_ts and float(event_ts) < since_ts:
+        return None
+    item_user = event.get("item_user")
+    return ReactionEvent(
+        message=SlackMessage(
+            id=item.get("ts", ""),
+            channel=SlackChannel(id=item.get("channel", "")),
+            author=SlackUser(id=item_user) if item_user else None,
+        ),
+        user=SlackUser(id=user_id) if user_id else None,
+        emoji=Emoji(name=event.get("reaction", "")),
+        event_type=ReactionEventType.ADDED if event.get("type") == "reaction_added" else ReactionEventType.REMOVED,
+        timestamp=datetime.fromtimestamp(float(event_ts), tz=UTC) if event_ts else None,
+        backend="slack",
+    )
 
 
 def _slack_attachments(files: list[dict]) -> list[Attachment]:
@@ -1232,6 +1267,31 @@ class SlackBackend(BackendBase):
         Yields:
             Message: Each message as it arrives.
         """
+        async with aclosing(self.stream_events(channel=channel, skip_own=skip_own, skip_history=skip_history)) as events:
+            async for event in events:
+                if isinstance(event, SlackMessage):
+                    yield event
+
+    async def stream_events(
+        self,
+        channel: str | Channel | None = None,
+        skip_own: bool = True,
+        skip_history: bool = True,
+    ) -> AsyncGenerator[SlackMessage | ReactionEvent, None]:
+        """Stream messages and reactions in real-time using Socket Mode.
+
+        Reactions arrive only when the Slack app subscribes to the
+        ``reaction_added`` and ``reaction_removed`` events, which need the
+        ``reactions:read`` scope.
+
+        Args:
+            channel: Optional channel to filter events (ID string or Channel object).
+            skip_own: If True (default), skip messages and reactions from the bot itself.
+            skip_history: If True (default), skip events from before the stream started.
+
+        Yields:
+            SlackMessage | ReactionEvent: Each event as it arrives.
+        """
         self._ensure_connected()
 
         # Resolve channel ID if provided
@@ -1258,7 +1318,7 @@ class SlackBackend(BackendBase):
         stream_start_ts = datetime.now().timestamp()  # noqa: DTZ005
 
         # Create a queue for messages
-        message_queue: asyncio.Queue[SlackMessage] = asyncio.Queue()
+        message_queue: asyncio.Queue[SlackMessage | ReactionEvent] = asyncio.Queue()
         stop_event = asyncio.Event()
         # Slack sends a message that mentions the bot twice, as a message event
         # and an app_mention event, and retries events it thinks were missed.
@@ -1278,6 +1338,14 @@ class SlackBackend(BackendBase):
                 if req.type == "events_api":
                     event = req.payload.get("event", {})
                     event_type = event.get("type")
+
+                    if event_type in ("reaction_added", "reaction_removed"):
+                        reaction = _slack_reaction_event(
+                            event, channel_id, bot_user_id if skip_own else None, stream_start_ts if skip_history else None
+                        )
+                        if reaction is not None:
+                            await message_queue.put(reaction)
+                        return
 
                     # Handle message events
                     if event_type in ("message", "app_mention"):
