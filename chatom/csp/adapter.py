@@ -13,8 +13,8 @@ import csp
 from csp import ts
 
 from ..backend import BackendBase
-from ..base import Message, ReactionEvent
-from .nodes import MessageReaderPushAdapter, _send_messages_thread, _set_presence_thread, event_reader
+from ..base import Message
+from .nodes import EventStreams, MessageReaderPushAdapter, _send_messages_thread, _set_presence_thread, event_reader
 
 __all__ = ("BackendAdapter",)
 
@@ -93,13 +93,12 @@ class BackendAdapter:
             skip_history=skip_history,
         )
 
-    @csp.graph
     def subscribe_events(
         self,
         channels: set[str] | None = None,
         skip_own: bool = True,
         skip_history: bool = True,
-    ) -> csp.Outputs(messages=ts[list[Message]], reactions=ts[list[ReactionEvent]]):
+    ) -> EventStreams:
         """Subscribe to messages and reaction events over one backend connection.
 
         Use this rather than :meth:`subscribe` when reactions are wanted too;
@@ -121,13 +120,12 @@ class BackendAdapter:
             ...     events = adapter.subscribe_events()
             ...     csp.print("Reactions", events.reactions)
         """
-        events = event_reader(
+        return event_reader(
             self._backend,
             channels=channels or set(),
             skip_own=skip_own,
             skip_history=skip_history,
         )
-        return csp.output(messages=events.messages, reactions=events.reactions)
 
     @csp.node
     def _write_message(self, msg: ts[Message], on_sent: object = None):

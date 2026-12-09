@@ -1,7 +1,7 @@
 """Telegram backend implementation for chatom."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from datetime import datetime
 from logging import getLogger
@@ -820,7 +820,7 @@ class TelegramBackend(BackendBase):
         channel: str | Channel | None = None,
         skip_own: bool = True,
         skip_history: bool = True,
-    ) -> AsyncIterator[TelegramMessage | ReactionEvent]:
+    ) -> AsyncGenerator[TelegramMessage | ReactionEvent, None]:
         """Stream messages and reactions in real-time using polling.
 
         Telegram sends reaction updates in group chats only when the bot is an

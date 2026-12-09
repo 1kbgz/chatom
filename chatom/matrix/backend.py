@@ -8,7 +8,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from datetime import UTC, datetime
 from logging import getLogger
@@ -950,7 +950,7 @@ class MatrixBackend(BackendBase):
         channel: str | Channel | None = None,
         skip_own: bool = True,
         skip_history: bool = True,
-    ) -> AsyncIterator[MatrixMessage | ReactionEvent]:
+    ) -> AsyncGenerator[MatrixMessage | ReactionEvent, None]:
         """Yield new room messages and reaction changes as the sync delivers them."""
         self._ensure_connected()
         channel_id = (await self._room_state(channel)).room.id() if channel is not None else None

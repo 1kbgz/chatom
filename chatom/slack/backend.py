@@ -3,7 +3,7 @@
 import asyncio
 import re
 from collections import OrderedDict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from datetime import UTC, datetime
 from logging import getLogger
@@ -1277,7 +1277,7 @@ class SlackBackend(BackendBase):
         channel: str | Channel | None = None,
         skip_own: bool = True,
         skip_history: bool = True,
-    ) -> AsyncIterator[SlackMessage | ReactionEvent]:
+    ) -> AsyncGenerator[SlackMessage | ReactionEvent, None]:
         """Stream messages and reactions in real-time using Socket Mode.
 
         Reactions arrive only when the Slack app subscribes to the

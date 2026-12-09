@@ -6,7 +6,7 @@ This module provides the Discord backend using the discord.py library.
 import asyncio
 import importlib
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from datetime import UTC, datetime
 from logging import getLogger
@@ -1633,7 +1633,7 @@ class DiscordBackend(BackendBase):
         channel: str | Channel | None = None,
         skip_own: bool = True,
         skip_history: bool = True,
-    ) -> AsyncIterator[DiscordMessage | ReactionEvent]:
+    ) -> AsyncGenerator[DiscordMessage | ReactionEvent, None]:
         """Stream messages and reactions in real-time using Discord gateway.
 
         Reactions need the ``guild_reactions`` and ``dm_reactions`` intents,

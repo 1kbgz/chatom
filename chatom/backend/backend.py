@@ -5,9 +5,8 @@ This module provides the base class that all backends must implement.
 
 import asyncio
 from abc import abstractmethod
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import aclosing
 from datetime import datetime
 from functools import cached_property
 from re import Pattern
@@ -1462,7 +1461,7 @@ class BackendBase(BaseModel):
         channel: str | Channel | None = None,
         skip_own: bool = True,
         skip_history: bool = True,
-    ) -> AsyncIterator[Message | ReactionEvent]:
+    ) -> AsyncGenerator[Message | ReactionEvent, None]:
         """Stream incoming messages and reaction events over one connection.
 
         Backends that receive reactions yield :class:`~chatom.base.ReactionEvent`
@@ -1487,9 +1486,15 @@ class BackendBase(BaseModel):
             ...     if isinstance(event, ReactionEvent):
             ...         print(event.user_id, event.event_type, event.emoji)
         """
-        async with aclosing(self.stream_messages(channel=channel, skip_own=skip_own, skip_history=skip_history)) as messages:
+        messages = self.stream_messages(channel=channel, skip_own=skip_own, skip_history=skip_history)
+        try:
             async for message in messages:
                 yield message
+        finally:
+            # Close the inner stream with this one, so its connection cleanup runs now.
+            aclose = getattr(messages, "aclose", None)
+            if aclose is not None:
+                await aclose()
 
     async def stream_interactions(
         self,

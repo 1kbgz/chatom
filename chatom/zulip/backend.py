@@ -4,7 +4,7 @@ import asyncio
 import base64
 import re
 from collections import OrderedDict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from datetime import UTC, datetime
 from io import BytesIO
@@ -669,7 +669,7 @@ class ZulipBackend(BackendBase):
         channel: str | Channel | None = None,
         skip_own: bool = True,
         skip_history: bool = True,
-    ) -> AsyncIterator[ZulipMessage | ReactionEvent]:
+    ) -> AsyncGenerator[ZulipMessage | ReactionEvent, None]:
         """Long-poll Zulip's registered message and reaction event queue.
 
         Reaction events name only the message, so its channel comes from

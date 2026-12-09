@@ -10,6 +10,7 @@ import logging
 import threading
 from collections.abc import Callable
 from queue import Queue
+from typing import NamedTuple
 
 import csp
 from csp import ts
@@ -22,6 +23,7 @@ from .runner import BackendRunner
 
 __all__ = (
     "EventReaderPushAdapter",
+    "EventStreams",
     "MessageReaderPushAdapter",
     "_send_messages_thread",
     "event_reader",
@@ -298,24 +300,31 @@ EventReaderPushAdapter = py_push_adapter_def(
 )
 
 
-@csp.node
-def _split_events(events: ts[list[object]]) -> csp.Outputs(messages=ts[list[Message]], reactions=ts[list[ReactionEvent]]):
-    if csp.ticked(events):
-        messages = [event for event in events if isinstance(event, Message)]
-        reactions = [event for event in events if isinstance(event, ReactionEvent)]
-        if messages:
-            csp.output(messages=messages)
-        if reactions:
-            csp.output(reactions=reactions)
+class EventStreams(NamedTuple):
+    """Messages and reaction events read from one backend connection."""
+
+    messages: ts[list[Message]]
+    reactions: ts[list[ReactionEvent]]
 
 
-@csp.graph
+def _messages(events: list[object]) -> list[Message]:
+    return [event for event in events if isinstance(event, Message)]
+
+
+def _reactions(events: list[object]) -> list[ReactionEvent]:
+    return [event for event in events if isinstance(event, ReactionEvent)]
+
+
+def _nonempty(batches):
+    return csp.filter(csp.apply(batches, bool, bool), batches)
+
+
 def event_reader(
-    backend: object,
+    backend: BackendBase,
     channels: set[str] | None = None,
     skip_own: bool = True,
     skip_history: bool = True,
-) -> csp.Outputs(messages=ts[list[Message]], reactions=ts[list[ReactionEvent]]):
+) -> EventStreams:
     """Read messages and reaction events from a chatom backend over one connection.
 
     Args:
@@ -326,7 +335,8 @@ def event_reader(
         skip_history: If True, skip events before the stream started.
 
     Returns:
-        ``messages`` and ``reactions`` time series of lists.
+        ``messages`` and ``reactions`` time series of lists. Each ticks only
+        when a batch holds at least one event of its kind.
 
     Example:
         >>> @csp.graph
@@ -340,8 +350,10 @@ def event_reader(
         skip_own=skip_own,
         skip_history=skip_history,
     )
-    split = _split_events(events)
-    return csp.output(messages=split.messages, reactions=split.reactions)
+    return EventStreams(
+        messages=_nonempty(csp.apply(events, _messages, list[Message])),
+        reactions=_nonempty(csp.apply(events, _reactions, list[ReactionEvent])),
+    )
 
 
 def message_reader(
