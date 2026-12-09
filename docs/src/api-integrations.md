@@ -70,6 +70,8 @@ Requires `csp`.
 
 .. autofunction:: chatom.csp.message_reader
 
+.. autofunction:: chatom.csp.event_reader
+
 .. autofunction:: chatom.csp.message_writer
 
 .. autofunction:: chatom.csp.interaction_reader

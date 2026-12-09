@@ -9,6 +9,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from datetime import UTC, datetime
 from logging import getLogger
 from pathlib import Path
@@ -23,10 +24,13 @@ from ..base import (
     BackendCapabilities,
     Channel,
     ChannelType,
+    Emoji,
     Message,
     MessageReference,
     MessageType,
     PresenceStatus,
+    ReactionEvent,
+    ReactionEventType,
     Thread,
     User,
 )
@@ -185,6 +189,7 @@ class MatrixBackend(BackendBase):
     _sync_handle: Any = PrivateAttr(default=None)
     _subscribers: list[asyncio.Queue] = PrivateAttr(default_factory=list)
     _seen: set[str] = PrivateAttr(default_factory=set)
+    _reactions: dict[str, set[tuple[str, str]]] = PrivateAttr(default_factory=dict)
     _started_ms: int = PrivateAttr(default=0)
 
     @property
@@ -350,6 +355,7 @@ class MatrixBackend(BackendBase):
         if found is None:
             return
         event, raw = found
+        self._publish_reactions(room_id, event, raw)
         # An event that fails to decrypt arrives as m.room.encrypted and is
         # replaced in the timeline once its key arrives, so only mark it seen
         # after it parses as a message.
@@ -361,6 +367,41 @@ class MatrixBackend(BackendBase):
         self._seen.add(message.id)
         for queue in self._subscribers:
             queue.put_nowait(message)
+
+    def _publish_reactions(self, room_id: str, event: Any, raw: dict) -> None:
+        """Publish the reactions added to or removed from an event since it was last seen.
+
+        The timeline folds m.reaction events into the item they annotate and
+        re-sends that item, so changes come from comparing (key, sender) pairs.
+        Reactions made before the stream started are not reported as added.
+        """
+        content = event.content
+        current = {(r.key, s.sender_id): s.timestamp for r in content.content.reactions for s in r.senders} if content.is_MSG_LIKE() else {}
+        event_id = raw.get("event_id", "")
+        previous = self._reactions.get(event_id, set())
+        if not current and not previous:
+            return
+        self._reactions[event_id] = set(current)
+        sender = raw.get("sender", "")
+        message = MatrixMessage(
+            id=event_id,
+            author=MatrixUser(id=sender, name=sender, handle=sender) if sender else None,
+            channel=self._room_channel(room_id),
+            backend="matrix",
+        )
+        changes = [(pair, ReactionEventType.ADDED, ts) for pair, ts in current.items() if pair not in previous and ts >= self._started_ms]
+        changes += [(pair, ReactionEventType.REMOVED, int(time.time() * 1000)) for pair in previous - current.keys()]
+        for (key, user_id), event_type, ts in changes:
+            reaction = ReactionEvent(
+                message=message,
+                user=MatrixUser(id=user_id, name=user_id, handle=user_id),
+                emoji=Emoji(name=key, unicode=key),
+                event_type=event_type,
+                timestamp=datetime.fromtimestamp(ts / 1000, tz=UTC),
+                backend="matrix",
+            )
+            for queue in self._subscribers:
+                queue.put_nowait(reaction)
 
     def _on_send_queue(self, room_id: str, update: Any) -> None:
         state = self._rooms.get(room_id)
@@ -899,18 +940,31 @@ class MatrixBackend(BackendBase):
         skip_history: bool = True,
     ) -> AsyncIterator[MatrixMessage]:
         """Yield new room messages, decrypted, as the sync delivers them."""
+        async with aclosing(self.stream_events(channel=channel, skip_own=skip_own, skip_history=skip_history)) as events:
+            async for event in events:
+                if isinstance(event, MatrixMessage):
+                    yield event
+
+    async def stream_events(
+        self,
+        channel: str | Channel | None = None,
+        skip_own: bool = True,
+        skip_history: bool = True,
+    ) -> AsyncIterator[MatrixMessage | ReactionEvent]:
+        """Yield new room messages and reaction changes as the sync delivers them."""
         self._ensure_connected()
         channel_id = (await self._room_state(channel)).room.id() if channel is not None else None
         queue: asyncio.Queue = asyncio.Queue()
         self._subscribers.append(queue)
         try:
             while True:
-                message = await queue.get()
-                if channel_id and message.channel_id != channel_id:
+                event = await queue.get()
+                if channel_id and event.channel_id != channel_id:
                     continue
-                if skip_own and message.author_id == self._bot_user_id:
+                own_id = event.user_id if isinstance(event, ReactionEvent) else event.author_id
+                if skip_own and own_id == self._bot_user_id:
                     continue
-                yield message
+                yield event
         except asyncio.CancelledError:
             return
         finally:

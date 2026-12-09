@@ -7,6 +7,7 @@ import asyncio
 import importlib
 import re
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from datetime import UTC, datetime
 from logging import getLogger
 from typing import Any, ClassVar
@@ -22,12 +23,15 @@ from ..base import (
     BackendCapabilities,
     Channel,
     ChannelType,
+    Emoji,
     Image,
     Message,
     MessageType,
     Organization,
     Presence,
     PresenceStatus,
+    ReactionEvent,
+    ReactionEventType,
     User,
 )
 from ..format.variant import Format
@@ -42,6 +46,32 @@ from .user import DiscordUser
 __all__ = ("DiscordBackend",)
 
 _log = getLogger(__name__)
+
+
+def _discord_reaction_event(payload: Any) -> ReactionEvent:
+    """Convert a discord.py ``RawReactionActionEvent`` into a ReactionEvent."""
+    emoji = payload.emoji
+    custom = emoji.id is not None
+    author_id = getattr(payload, "message_author_id", None)
+    return ReactionEvent(
+        message=DiscordMessage(
+            id=str(payload.message_id),
+            channel=DiscordChannel(id=str(payload.channel_id)),
+            author=DiscordUser(id=str(author_id)) if author_id else None,
+            guild=Organization(id=str(payload.guild_id)) if payload.guild_id else None,
+        ),
+        user=DiscordUser(id=str(payload.user_id)),
+        emoji=Emoji(
+            name=emoji.name or "",
+            id=str(emoji.id) if custom else "",
+            unicode="" if custom else emoji.name or "",
+            is_custom=custom,
+            url=str(emoji.url) if custom else "",
+        ),
+        event_type=ReactionEventType.ADDED if payload.event_type == "REACTION_ADD" else ReactionEventType.REMOVED,
+        timestamp=datetime.now(UTC),
+        backend="discord",
+    )
 
 
 def _discord_attachments(msg: Any) -> list[Attachment]:
@@ -1593,6 +1623,31 @@ class DiscordBackend(BackendBase):
         Yields:
             DiscordMessage: Each message as it arrives.
         """
+        async with aclosing(self.stream_events(channel=channel, skip_own=skip_own, skip_history=skip_history)) as events:
+            async for event in events:
+                if isinstance(event, DiscordMessage):
+                    yield event
+
+    async def stream_events(
+        self,
+        channel: str | Channel | None = None,
+        skip_own: bool = True,
+        skip_history: bool = True,
+    ) -> AsyncIterator[DiscordMessage | ReactionEvent]:
+        """Stream messages and reactions in real-time using Discord gateway.
+
+        Reactions need the ``guild_reactions`` and ``dm_reactions`` intents,
+        which ``discord.Intents.default()`` enables.
+
+        Args:
+            channel: Optional channel to filter events (ID string or Channel object).
+            skip_own: If True (default), skip messages and reactions from the bot itself.
+            skip_history: If True (default), skip messages that existed before
+                         the stream started. Reaction events are always live.
+
+        Yields:
+            DiscordMessage | ReactionEvent: Each event as it arrives.
+        """
         if self._client is None:
             raise RuntimeError("Not connected to Discord")
 
@@ -1611,7 +1666,7 @@ class DiscordBackend(BackendBase):
         stream_start_time = datetime.now(UTC)
 
         # Create a queue for messages
-        message_queue: asyncio.Queue[DiscordMessage] = asyncio.Queue()
+        message_queue: asyncio.Queue[DiscordMessage | ReactionEvent] = asyncio.Queue()
         stop_event = asyncio.Event()
 
         # Store the original on_message handler if any
@@ -1678,8 +1733,23 @@ class DiscordBackend(BackendBase):
                 # Log errors for debugging
                 _log.warning("stream_messages on_message exception: %s", e)
 
-        # Register the message handler
+        async def on_raw_reaction(payload: Any) -> None:
+            if skip_own and bot_user_id and str(payload.user_id) == bot_user_id:
+                return
+            if channel_id and str(payload.channel_id) != channel_id:
+                return
+            await message_queue.put(_discord_reaction_event(payload))
+
+        async def on_raw_reaction_add(payload: Any) -> None:
+            await on_raw_reaction(payload)
+
+        async def on_raw_reaction_remove(payload: Any) -> None:
+            await on_raw_reaction(payload)
+
+        # Register the message and reaction handlers
         self._client.event(on_message)
+        self._client.event(on_raw_reaction_add)
+        self._client.event(on_raw_reaction_remove)
         self._client._original_on_message = original_handler
         _log.debug("stream_messages: Registered on_message handler, channel_id filter=%s", channel_id)
 
@@ -1705,9 +1775,9 @@ class DiscordBackend(BackendBase):
             while not stop_event.is_set():
                 try:
                     # Wait for messages with a timeout to allow checking stop_event
-                    message = await asyncio.wait_for(message_queue.get(), timeout=1.0)
-                    _log.debug("stream_messages: Yielding message %s", message.id)
-                    yield message
+                    event = await asyncio.wait_for(message_queue.get(), timeout=1.0)
+                    _log.debug("stream_events: Yielding %s", type(event).__name__)
+                    yield event
                 except TimeoutError:
                     continue
         finally:

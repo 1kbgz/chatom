@@ -220,6 +220,29 @@ async for message in backend.listen(channel=channel):
 
 `message.mentions` lists the users a message mentions, and `message.mention_texts` maps each of their IDs to the text that mentions them in `message.content`, such as `<@U123>` on Slack, `@**Alice Smith**` on Zulip, or the display name shown for a Matrix or Telegram mention. Use it to find or remove mentions in the text. Telegram cannot look up a user by `@username`, so those mentions resolve only for users the bot has already seen send a message.
 
+### Receive reactions
+
+{meth}`chatom.BackendBase.stream_events` yields each new message and each {class}`chatom.base.ReactionEvent` from one connection. It takes the same `channel`, `skip_own`, and `skip_history` filters as `listen`. Read reactions from this stream rather than opening a second one: Slack spreads events across open connections, and Telegram allows only one poller.
+
+```python
+from chatom.base import ReactionEvent, ReactionEventType
+
+async for event in backend.stream_events(channel=channel):
+    if isinstance(event, ReactionEvent) and event.event_type == ReactionEventType.ADDED:
+        print(event.user_id, "reacted", event.emoji, "to", event.message_id)
+```
+
+A reaction event's `message` carries only the message ID, its channel, and the author where the platform reports one. Fetch the message for its content.
+
+| Backend       | Setup                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| Slack         | Subscribe the app to `reaction_added` and `reaction_removed`, which need the `reactions:read` scope. |
+| Discord       | Keep the `guild_reactions` and `dm_reactions` intents, which `discord.Intents.default()` enables.    |
+| Telegram      | Make the bot an administrator in group chats. An anonymous reaction has no `user`.                   |
+| Zulip         | None.                                                                                                |
+| Matrix        | None. Reactions made before the stream started are not reported as added.                            |
+| Symphony, IRC | Not supported: `stream_events` yields messages only.                                                 |
+
 Button, menu, and modal events are not streamed yet: {meth}`chatom.BackendBase.stream_interactions` raises `NotImplementedError` on every built-in backend. See [Handle buttons and menus](howto-interactions.md) for dispatching events your application receives itself.
 
 ## Manage presence

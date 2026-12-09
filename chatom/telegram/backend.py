@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from datetime import datetime
 from logging import getLogger
 from typing import Any, ClassVar, cast
@@ -13,9 +14,12 @@ from ..base import (
     BackendCapabilities,
     Capability,
     Channel,
+    Emoji,
     Message,
     MessageType,
     Presence,
+    ReactionEvent,
+    ReactionEventType,
     User,
 )
 from ..format.telegram import sanitize_telegram_html
@@ -50,6 +54,34 @@ TELEGRAM_CAPABILITIES = BackendCapabilities(
         }
     )
 )
+
+
+def _telegram_emoji(reaction: Any) -> Emoji:
+    """Convert a python-telegram-bot ``ReactionType``."""
+    if getattr(reaction, "emoji", None):
+        return Emoji(name=reaction.emoji, unicode=reaction.emoji)
+    if getattr(reaction, "custom_emoji_id", None):
+        return Emoji(id=reaction.custom_emoji_id, is_custom=True)
+    return Emoji(name=str(reaction.type))
+
+
+def _telegram_reaction_events(update: Any) -> list[ReactionEvent]:
+    """Turn a ``MessageReactionUpdated`` into one event per emoji added or removed."""
+    old, new = set(update.old_reaction), set(update.new_reaction)
+    message = TelegramMessage(
+        id=str(update.message_id),
+        message_id=update.message_id,
+        chat_id=str(update.chat.id),
+        channel=TelegramChannel.from_telegram_chat(update.chat),
+        backend="telegram",
+    )
+    user = TelegramUser.from_telegram_user(update.user) if update.user else None
+    changes = [(r, ReactionEventType.ADDED) for r in update.new_reaction if r not in old]
+    changes += [(r, ReactionEventType.REMOVED) for r in update.old_reaction if r not in new]
+    return [
+        ReactionEvent(message=message, user=user, emoji=_telegram_emoji(r), event_type=event_type, timestamp=update.date, backend="telegram")
+        for r, event_type in changes
+    ]
 
 
 class TelegramBackend(BackendBase):
@@ -778,6 +810,30 @@ class TelegramBackend(BackendBase):
         Yields:
             TelegramMessage: Each message as it arrives.
         """
+        async with aclosing(self.stream_events(channel=channel, skip_own=skip_own, skip_history=skip_history)) as events:
+            async for event in events:
+                if isinstance(event, TelegramMessage):
+                    yield event
+
+    async def stream_events(
+        self,
+        channel: str | Channel | None = None,
+        skip_own: bool = True,
+        skip_history: bool = True,
+    ) -> AsyncIterator[TelegramMessage | ReactionEvent]:
+        """Stream messages and reactions in real-time using polling.
+
+        Telegram sends reaction updates in group chats only when the bot is an
+        administrator. Anonymous reactions, made on behalf of a chat, have no user.
+
+        Args:
+            channel: Optional chat to filter events by.
+            skip_own: If True, skip messages and reactions from the bot itself.
+            skip_history: If True, skip old updates.
+
+        Yields:
+            TelegramMessage | ReactionEvent: Each event as it arrives.
+        """
         self._ensure_connected()
 
         channel_id: str | None = None
@@ -801,11 +857,21 @@ class TelegramBackend(BackendBase):
                 updates = await self._bot.get_updates(
                     offset=offset,
                     timeout=30,
-                    allowed_updates=["message"],
+                    allowed_updates=["message", "message_reaction"],
                 )
 
                 for update in updates:
                     offset = update.update_id + 1
+
+                    if update.message_reaction is not None:
+                        reacted = update.message_reaction
+                        if skip_own and reacted.user and str(reacted.user.id) == bot_user_id:
+                            continue
+                        if channel_id and str(reacted.chat.id) != channel_id:
+                            continue
+                        for reaction in _telegram_reaction_events(reacted):
+                            yield reaction
+                        continue
 
                     if update.message is None:
                         continue
