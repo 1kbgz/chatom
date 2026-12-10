@@ -23,6 +23,25 @@ __all__ = ("SymphonyConfig", "SymphonyRoomMapper")
 log = logging.getLogger(__name__)
 
 
+async def find_room_id(stream_service: Any, name: str) -> str | None:
+    """Return the stream ID of the one room named exactly ``name``, or None.
+
+    Symphony's room search also returns rooms whose names only contain the query,
+    and may leave out a room the bot is not in, so a looser match can pick the
+    wrong room. Two rooms with the same name match neither.
+    """
+    from symphony.bdk.gen.pod_model.v2_room_search_criteria import V2RoomSearchCriteria
+
+    matches = [
+        room.room_system_info.id
+        async for room in stream_service.search_all_rooms(V2RoomSearchCriteria(query=name), chunk_size=100)
+        if room.room_attributes and room.room_system_info and room.room_attributes.name == name
+    ]
+    if len(matches) > 1:
+        log.warning("%d Symphony rooms are named %r, so none is used", len(matches), name)
+    return matches[0] if len(matches) == 1 else None
+
+
 class SymphonyConfig(BackendConfig):
     """Configuration for the Symphony backend.
 
@@ -548,19 +567,12 @@ class SymphonyRoomMapper:
             return None
 
         try:
-            from symphony.bdk.gen.pod_model.v2_room_search_criteria import V2RoomSearchCriteria
-
-            results = await self._stream_service.search_rooms(V2RoomSearchCriteria(query=room_name), limit=10)
-            if results and results.rooms:
-                for room in results.rooms:
-                    room_attrs = room.room_attributes
-                    room_info = room.room_system_info
-                    if room_attrs and room_info and room_attrs.name == room_name:
-                        room_id = room_info.id
-                        with self._lock:
-                            self._name_to_id[room_name] = room_id
-                            self._id_to_name[room_id] = room_name
-                        return room_id
+            room_id = await find_room_id(self._stream_service, room_name)
+            if room_id:
+                with self._lock:
+                    self._name_to_id[room_name] = room_id
+                    self._id_to_name[room_id] = room_name
+                return room_id
         except Exception as e:  # noqa: BLE001
             log.error(f"Error searching for room '{room_name}': {e}")
 

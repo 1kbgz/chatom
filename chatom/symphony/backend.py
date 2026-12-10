@@ -39,7 +39,7 @@ from ..base import (
 )
 from ..format.variant import Format
 from .channel import SymphonyChannel, SymphonyStreamType
-from .config import SymphonyConfig
+from .config import SymphonyConfig, find_room_id
 from .mention import mention_user as _mention_user
 from .message import SymphonyMessage
 from .presence import SymphonyPresence, SymphonyPresenceStatus
@@ -56,7 +56,6 @@ try:
     from symphony.bdk.gen.agent_model.v4_initiator import V4Initiator
     from symphony.bdk.gen.agent_model.v4_message_sent import V4MessageSent
     from symphony.bdk.gen.pod_model.user_search_query import UserSearchQuery
-    from symphony.bdk.gen.pod_model.v2_room_search_criteria import V2RoomSearchCriteria
     from symphony.bdk.gen.pod_model.v3_room_attributes import V3RoomAttributes
 
     HAS_SYMPHONY = True
@@ -573,26 +572,14 @@ class SymphonyBackend(BackendBase):
         if id:
             return await self._fetch_channel_by_id(id)
 
-        # Search by room name
+        # Search by room name; only a room with exactly this name is used
         if name:
             try:
-                stream_service = self._bdk.streams()
                 log.info(f"Searching for room by name: {name}")
-                results = await stream_service.search_rooms(V2RoomSearchCriteria(query=name), limit=10)
-                log.info(f"Room search results: {results.count if results else 0} rooms found")
-                if results and results.rooms:
-                    # Find exact match first
-                    for room in results.rooms:
-                        room_attrs = room.room_attributes
-                        room_info = room.room_system_info
-                        log.debug(f"Checking room: {room_attrs.name if room_attrs else 'no attrs'}")
-                        if room_attrs and room_info and room_attrs.name == name:
-                            return await self._fetch_channel_by_id(room_info.id)
-                    # If no exact match, use first result
-                    if results.rooms:
-                        room = results.rooms[0]
-                        if room.room_system_info:
-                            return await self._fetch_channel_by_id(room.room_system_info.id)
+                room_id = await find_room_id(self._bdk.streams(), name)
+                log.info(f"Room named {name!r}: {room_id or 'not found'}")
+                if room_id:
+                    return await self._fetch_channel_by_id(room_id)
             except Exception:
                 log.exception(f"Error searching for room by name: {name}")
 
