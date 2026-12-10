@@ -120,6 +120,8 @@ async def announce(backend, channel_name: str, content: str):
 
 {meth}`chatom.BackendBase.fetch_channel` accepts an identifier or named keyword. Methods that accept a channel generally accept either a channel ID or a {class}`chatom.Channel`.
 
+{meth}`chatom.BackendBase.list_channels` returns the channels the bot is in. Slack leaves out archived channels, Discord lists the text channels the bot can view, and IRC and Matrix list the channels and rooms the bot has joined since it connected. Telegram's Bot API cannot list chats, so it raises `NotImplementedError`.
+
 Content longer than the backend's `max_message_length` is sent as several messages, split at line breaks. A code block cut by a split is closed and reopened so each message renders on its own. The first message is the reply when `reply_to` is set, the last carries any attachments or embeds, and `send_message` returns the first. IRC and Symphony send content whole: IRC splits into lines itself, and a Symphony MessageML document cannot be divided. A backend changes this by overriding {meth}`chatom.BackendBase.split_content`.
 
 ## Use the synchronous facade

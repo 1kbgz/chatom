@@ -340,6 +340,10 @@ class MatrixBackend(BackendBase):
                     self._attaching.add(room_id)
                     task = asyncio.ensure_future(self._attach(room))
                     task.add_done_callback(lambda _, room_id=room_id: self._attaching.discard(room_id))
+        for room_id in response.rooms.left:
+            if (state := self._rooms.pop(room_id, None)) is not None:
+                for handle in state.handles:
+                    handle.cancel()
 
     def _on_timeline(self, room_id: str, diffs: list[Any]) -> None:
         state = self._rooms.get(room_id)
@@ -445,6 +449,14 @@ class MatrixBackend(BackendBase):
         )
         self.channels.add(channel)
         return channel
+
+    async def list_channels(self) -> list[Channel]:
+        """List the rooms the bot has joined."""
+        channels = []
+        for room_id, state in list(self._rooms.items()):
+            cached = self.channels.get_by_id(room_id)
+            channels.append(cached if isinstance(cached, MatrixChannel) else await self._describe(state))
+        return channels
 
     def _room_channel(self, room_id: str) -> MatrixChannel:
         """Return the cached channel for a room, which carries its type, or a bare one."""

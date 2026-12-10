@@ -560,6 +560,19 @@ class DiscordBackend(BackendBase):
 
         return None
 
+    async def list_channels(self) -> list[Channel]:
+        """List the text channels the bot can view in its servers. Discord does not list DMs."""
+        if self._client is None:
+            raise ConnectionError("Not connected to Discord. Call connect() first.")
+        channels = []
+        for guild in self._client.guilds:
+            for native in guild.text_channels:
+                if native.permissions_for(guild.me).view_channel:
+                    channel = _discord_channel_from_api(native, guild)
+                    self.channels.add(channel)
+                    channels.append(channel)
+        return channels
+
     async def fetch_messages(
         self,
         channel: str | Channel,

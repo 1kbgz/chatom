@@ -107,7 +107,8 @@ class SlackChannel(Channel):
             return ChannelType.DIRECT
         elif self.is_mpim:
             return ChannelType.GROUP
-        elif self.is_private or self.is_group:
+        # The base class's is_private property hides this model's is_private field on attribute access
+        elif self.__dict__.get("is_private") or self.is_group:
             return ChannelType.PRIVATE
         elif self.is_channel:
             return ChannelType.PUBLIC

@@ -435,6 +435,34 @@ class SlackBackend(BackendBase):
                 break
         return [self.users.get_by_id(member_id) or SlackUser(id=member_id, name="") for member_id in member_ids]
 
+    async def list_channels(self) -> list[Channel]:
+        """List the conversations the bot is in: channels, private channels, group DMs, and DMs, leaving out archived ones."""
+        channels = []
+        cursor = None
+        while True:
+            response = await self._async_client.users_conversations(
+                types="public_channel,private_channel,mpim,im", exclude_archived=True, limit=200, cursor=cursor
+            )
+            if not response.get("ok"):
+                raise RuntimeError(f"users.conversations failed: {response.get('error')}")
+            for data in response.get("channels", []):
+                channel = SlackChannel(
+                    id=data.get("id", ""),
+                    name=data.get("name", ""),
+                    topic=data.get("topic", {}).get("value", ""),
+                    is_channel=data.get("is_channel", False),
+                    is_group=data.get("is_group", False),
+                    is_im=data.get("is_im", False),
+                    is_mpim=data.get("is_mpim", False),
+                    is_private=data.get("is_private", False),
+                    num_members=data.get("num_members"),
+                )
+                self.channels.add(channel)
+                channels.append(channel)
+            cursor = response.get("response_metadata", {}).get("next_cursor")
+            if not cursor:
+                return channels
+
     async def _fetch_channel_by_id(self, channel_id: str) -> SlackChannel | None:
         """Fetch a channel by ID from the Slack API."""
         try:
