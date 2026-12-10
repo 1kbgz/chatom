@@ -22,6 +22,7 @@ from ..base import (
     ChannelType,
     Emoji,
     Message,
+    MessageReference,
     PresenceStatus,
     Reaction,
     ReactionEvent,
@@ -32,7 +33,7 @@ from ..base import (
 from ..format.variant import Format
 from .channel import ZulipChannel
 from .config import ZulipConfig
-from .message import ZulipMessage
+from .message import QUOTE_AND_REPLY, ZulipMessage
 from .presence import ZulipPresence, ZulipPresenceStatus
 from .user import ZulipUser
 
@@ -324,7 +325,9 @@ class ZulipBackend(BackendBase):
         # always the bot, so "mentioned" means the bot itself was mentioned.
         mentions: list[User] = [self._bot_user] if "mentioned" in flags and self._bot_user is not None else []
         mention_texts: dict[str, str] = {}
-        for match in _ZULIP_MENTION.finditer(content):
+        # A quote-and-reply's silent mention of the quoted author is not the sender mentioning anyone.
+        quoted = QUOTE_AND_REPLY.match(content)
+        for match in _ZULIP_MENTION.finditer(content, quoted.end() if quoted else 0):
             user = self.users.get_by_id(match["id"]) if match["id"] else self.users.lookup(name=match["name"])
             if match["id"] and user is None:
                 user = ZulipUser(id=match["id"], name=match["name"])
@@ -332,9 +335,22 @@ class ZulipBackend(BackendBase):
                 mention_texts[user.id] = match.group(0)
                 if all(known.id != user.id for known in mentions):
                     mentions.append(user)
+        reply_id = re.search(r"/near/(\d+)", quoted["link"]) if quoted else None
+        reply_to = None
+        if quoted:
+            quoted_author = self.users.get_by_id(quoted["user_id"]) if quoted["user_id"] else self.users.lookup(name=quoted["name"])
+            reply_to = ZulipMessage(
+                id=reply_id.group(1) if reply_id else "",
+                content=quoted["quote"],
+                author=quoted_author or ZulipUser(id=quoted["user_id"] or "", name=quoted["name"]),
+                channel=channel,
+                backend="zulip",
+            )
         return ZulipMessage(
             id=str(data.get("id", "")),
             content=content,
+            reply_to=reply_to,
+            reference=MessageReference(message_id=reply_id.group(1), channel_id=channel.id) if reply_id else None,
             formatted_content=content if is_html else "",
             mention_texts=mention_texts,
             author=author,

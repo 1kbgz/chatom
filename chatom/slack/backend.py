@@ -565,6 +565,18 @@ class SlackBackend(BackendBase):
         # Slack returns newest-first within and across cursor pages.
         return messages[:limit]
 
+    async def fetch_replied_message(self, message: Message) -> Message | None:
+        """Return the root of the thread that a thread reply is in.
+
+        Slack sends a thread reply without its root, so this reads the root with
+        ``conversations.replies``, which needs the conversation's history scope.
+        """
+        if message.reply_to is not None or not message.thread_id or message.thread_id == message.id:
+            return message.reply_to
+        async for root in self.read_thread(message.channel_id, message.thread_id, limit=1):
+            return root
+        return None
+
     async def read_thread(
         self,
         channel: str | Channel,

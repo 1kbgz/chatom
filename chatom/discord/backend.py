@@ -26,6 +26,7 @@ from ..base import (
     Emoji,
     Image,
     Message,
+    MessageReference,
     MessageType,
     Organization,
     Presence,
@@ -46,6 +47,18 @@ from .user import DiscordUser
 __all__ = ("DiscordBackend",)
 
 _log = getLogger(__name__)
+
+
+def _discord_reply(msg: Any, channel: DiscordChannel) -> tuple[MessageReference | None, DiscordMessage | None]:
+    """Return a message's reply reference and, when Discord resolved it, the replied-to message."""
+    ref = msg.reference
+    if ref is None or not ref.message_id:
+        return None, None
+    replied = ref.resolved
+    reply_to = None
+    if _discord is not None and isinstance(replied, _discord.Message):
+        reply_to = DiscordMessage(id=str(replied.id), content=replied.content, author=DiscordUser(id=str(replied.author.id)), channel=channel)
+    return MessageReference(message_id=str(ref.message_id), channel_id=str(ref.channel_id)), reply_to
 
 
 def _discord_reaction_event(payload: Any) -> ReactionEvent:
@@ -1706,12 +1719,15 @@ class DiscordBackend(BackendBase):
                 # Create DiscordMessage
                 channel = _discord_channel_from_api(msg.channel, msg.guild)
                 is_dm = channel.discord_type in (DiscordChannelType.DM, DiscordChannelType.GROUP_DM)
+                reference, reply_to = _discord_reply(msg, channel)
                 discord_msg = DiscordMessage(
                     id=str(msg.id),
                     content=msg.content,
                     created_at=msg.created_at.replace(tzinfo=UTC) if msg.created_at else datetime.now(UTC),
                     author=DiscordUser(id=str(msg.author.id)),
                     channel=channel,
+                    reference=reference,
+                    reply_to=reply_to,
                     guild=Organization(id=str(msg.guild.id)) if msg.guild else None,
                     mentions=mention_users,
                     mention_texts=mention_texts_in(msg.content, mention_users),

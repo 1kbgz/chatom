@@ -31,6 +31,7 @@ from ..base import (
     Emoji,
     Image,
     Message,
+    MessageReference,
     MessageType,
     Presence,
     PresenceStatus as BasePresenceStatus,
@@ -107,6 +108,18 @@ def _message_identifiers(message: Any) -> tuple[str, str] | None:
     if not stream_id or not message_id:
         return None
     return stream_id, message_id
+
+
+def _attach_reply(message: SymphonyMessage, parent_id: str | None) -> SymphonyMessage:
+    """Record what a received message replies to, from Symphony's parent ID and quote.
+
+    Symphony also sets the parent ID on a forwarded message, which has no quote.
+    """
+    if parent_id:
+        message.reference = MessageReference(message_id=parent_id, channel_id=message.channel_id)
+        _, quote = message.split_reply_quote(message.content)
+        message.reply_to = SymphonyMessage(id=parent_id, channel=message.channel, content=quote)
+    return message
 
 
 def _symphony_attachments(attachments_info: Any, stream_id: str, message_id: str) -> list[Attachment]:
@@ -765,17 +778,20 @@ class SymphonyBackend(BackendBase):
                     handle=username,
                 )
             messages.append(
-                SymphonyMessage(
-                    id=msg.message_id,
-                    content=msg.message,
-                    created_at=datetime.fromtimestamp(msg.timestamp / 1000, tz=UTC),
-                    author=author,
-                    channel=SymphonyChannel(id=channel_id),
-                    data=data,
-                    mentions=[
-                        self.users.get_by_id(str(uid)) or SymphonyUser(id=str(uid)) for uid in SymphonyMessage.extract_mentions_from_data(data)
-                    ],
-                    attachments=_symphony_attachments(getattr(msg, "attachments", None), channel_id, msg.message_id),
+                _attach_reply(
+                    SymphonyMessage(
+                        id=msg.message_id,
+                        content=msg.message,
+                        created_at=datetime.fromtimestamp(msg.timestamp / 1000, tz=UTC),
+                        author=author,
+                        channel=SymphonyChannel(id=channel_id),
+                        data=data,
+                        mentions=[
+                            self.users.get_by_id(str(uid)) or SymphonyUser(id=str(uid)) for uid in SymphonyMessage.extract_mentions_from_data(data)
+                        ],
+                        attachments=_symphony_attachments(getattr(msg, "attachments", None), channel_id, msg.message_id),
+                    ),
+                    getattr(msg, "parent_message_id", None),
                 )
             )
         return messages
@@ -1875,7 +1891,7 @@ class SymphonyBackend(BackendBase):
                     self._backend.users.add(user)
                     symphony_msg.author = user
 
-                await self._queue.put(symphony_msg)
+                await self._queue.put(_attach_reply(symphony_msg, getattr(msg, "parent_message_id", None)))
 
         # Set up the datafeed
         datafeed_loop = self._bdk.datafeed()

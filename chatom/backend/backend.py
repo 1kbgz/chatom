@@ -1563,6 +1563,21 @@ class BackendBase(BaseModel):
         for message in messages:
             yield message
 
+    async def fetch_replied_message(self, message: Message) -> Message | None:
+        """Return the message that ``message`` replies to, with its content when available.
+
+        Backends fill :attr:`Message.reply_to` from what the platform sends with a
+        reply. Backends that must ask the platform for the replied-to message
+        override this.
+
+        Args:
+            message: A message received from this backend.
+
+        Returns:
+            Message | None: The replied-to message, or None if ``message`` is not a reply.
+        """
+        return message.reply_to
+
     async def read_thread(
         self,
         channel: str | Channel,

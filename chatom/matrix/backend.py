@@ -583,7 +583,7 @@ class MatrixBackend(BackendBase):
         for user_id, text in _MATRIX_PILL.findall(shown.get("formatted_body", "")):
             mention_texts.setdefault(unquote(user_id), html.unescape(re.sub(r"<[^>]+>", "", text)))
 
-        return MatrixMessage(
+        message = MatrixMessage(
             id=event_id,
             content=body,
             formatted_content=shown.get("formatted_body", ""),
@@ -603,6 +603,31 @@ class MatrixBackend(BackendBase):
             backend="matrix",
             raw=source,
         )
+        _, fallback = message.split_reply_quote(body)
+        if fallback and reply_event_id:
+            quoted = "\n".join(line[1:].removeprefix(" ") for line in fallback.split("\n"))
+            quoted_sender = re.match(r"<(@[^>\s]+)> ?", quoted)
+            message.reply_to = MatrixMessage(
+                id=reply_event_id,
+                content=quoted[quoted_sender.end() :] if quoted_sender else quoted,
+                author=MatrixUser(id=quoted_sender[1], name=quoted_sender[1], handle=quoted_sender[1]) if quoted_sender else None,
+                channel=message.channel,
+                backend="matrix",
+            )
+        return message
+
+    async def fetch_replied_message(self, message: Message) -> Message | None:
+        """Return the replied-to message, from the reply fallback or the room's loaded timeline."""
+        if message.reply_to is not None or message.reference is None:
+            return message.reply_to
+        state = self._rooms.get(message.reference.channel_id or message.channel_id)
+        if state is None:
+            return None
+        for item in state.items:
+            found = _event_json(item)
+            if found and found[1].get("event_id") == message.reference.message_id:
+                return self._parse_message_event(found[1], state.room.id())
+        return None
 
     async def fetch_messages(
         self,
