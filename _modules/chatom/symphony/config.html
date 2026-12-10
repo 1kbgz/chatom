@@ -685,6 +685,25 @@ window.runMermaid = runMermaid;</script>
 <span class="n">log</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
 
 
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">find_room_id</span><span class="p">(</span><span class="n">stream_service</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the stream ID of the one room named exactly ``name``, or None.</span>
+
+<span class="sd">    Symphony's room search also returns rooms whose names only contain the query,</span>
+<span class="sd">    and may leave out a room the bot is not in, so a looser match can pick the</span>
+<span class="sd">    wrong room. Two rooms with the same name match neither.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">symphony.bdk.gen.pod_model.v2_room_search_criteria</span><span class="w"> </span><span class="kn">import</span> <span class="n">V2RoomSearchCriteria</span>
+
+    <span class="n">matches</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">room</span><span class="o">.</span><span class="n">room_system_info</span><span class="o">.</span><span class="n">id</span>
+        <span class="k">async</span> <span class="k">for</span> <span class="n">room</span> <span class="ow">in</span> <span class="n">stream_service</span><span class="o">.</span><span class="n">search_all_rooms</span><span class="p">(</span><span class="n">V2RoomSearchCriteria</span><span class="p">(</span><span class="n">query</span><span class="o">=</span><span class="n">name</span><span class="p">),</span> <span class="n">chunk_size</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">room</span><span class="o">.</span><span class="n">room_attributes</span> <span class="ow">and</span> <span class="n">room</span><span class="o">.</span><span class="n">room_system_info</span> <span class="ow">and</span> <span class="n">room</span><span class="o">.</span><span class="n">room_attributes</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">name</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">matches</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"</span><span class="si">%d</span><span class="s2"> Symphony rooms are named </span><span class="si">%r</span><span class="s2">, so none is used"</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">matches</span><span class="p">),</span> <span class="n">name</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">matches</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">matches</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="kc">None</span>
+
+
 <div class="viewcode-block" id="SymphonyConfig">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.symphony.config.SymphonyConfig">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">SymphonyConfig</span><span class="p">(</span><span class="n">BackendConfig</span><span class="p">):</span>
@@ -1235,19 +1254,12 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="kc">None</span>
 
         <span class="k">try</span><span class="p">:</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">symphony.bdk.gen.pod_model.v2_room_search_criteria</span><span class="w"> </span><span class="kn">import</span> <span class="n">V2RoomSearchCriteria</span>
-
-            <span class="n">results</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_stream_service</span><span class="o">.</span><span class="n">search_rooms</span><span class="p">(</span><span class="n">V2RoomSearchCriteria</span><span class="p">(</span><span class="n">query</span><span class="o">=</span><span class="n">room_name</span><span class="p">),</span> <span class="n">limit</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">results</span> <span class="ow">and</span> <span class="n">results</span><span class="o">.</span><span class="n">rooms</span><span class="p">:</span>
-                <span class="k">for</span> <span class="n">room</span> <span class="ow">in</span> <span class="n">results</span><span class="o">.</span><span class="n">rooms</span><span class="p">:</span>
-                    <span class="n">room_attrs</span> <span class="o">=</span> <span class="n">room</span><span class="o">.</span><span class="n">room_attributes</span>
-                    <span class="n">room_info</span> <span class="o">=</span> <span class="n">room</span><span class="o">.</span><span class="n">room_system_info</span>
-                    <span class="k">if</span> <span class="n">room_attrs</span> <span class="ow">and</span> <span class="n">room_info</span> <span class="ow">and</span> <span class="n">room_attrs</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">room_name</span><span class="p">:</span>
-                        <span class="n">room_id</span> <span class="o">=</span> <span class="n">room_info</span><span class="o">.</span><span class="n">id</span>
-                        <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">:</span>
-                            <span class="bp">self</span><span class="o">.</span><span class="n">_name_to_id</span><span class="p">[</span><span class="n">room_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">room_id</span>
-                            <span class="bp">self</span><span class="o">.</span><span class="n">_id_to_name</span><span class="p">[</span><span class="n">room_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">room_name</span>
-                        <span class="k">return</span> <span class="n">room_id</span>
+            <span class="n">room_id</span> <span class="o">=</span> <span class="k">await</span> <span class="n">find_room_id</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_stream_service</span><span class="p">,</span> <span class="n">room_name</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">room_id</span><span class="p">:</span>
+                <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_lock</span><span class="p">:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_name_to_id</span><span class="p">[</span><span class="n">room_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">room_id</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">_id_to_name</span><span class="p">[</span><span class="n">room_id</span><span class="p">]</span> <span class="o">=</span> <span class="n">room_name</span>
+                <span class="k">return</span> <span class="n">room_id</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
             <span class="n">log</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Error searching for room '</span><span class="si">{</span><span class="n">room_name</span><span class="si">}</span><span class="s2">': </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
