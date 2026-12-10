@@ -682,7 +682,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">Field</span><span class="p">,</span> <span class="n">model_validator</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">..backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">AttachmentDownloadLimitError</span><span class="p">,</span> <span class="n">BackendBase</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">AttachmentDownloadLimitError</span><span class="p">,</span> <span class="n">BackendBase</span><span class="p">,</span> <span class="n">BackendSessionError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..base</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">SYMPHONY_CAPABILITIES</span><span class="p">,</span>
     <span class="n">Attachment</span><span class="p">,</span>
@@ -769,6 +769,25 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">stream_id</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">message_id</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">return</span> <span class="n">stream_id</span><span class="p">,</span> <span class="n">message_id</span>
+
+
+<span class="c1"># Symphony errors after which the bot's session no longer works until it signs in</span>
+<span class="c1"># again. The BDK signs in again only after a 401; the agent can instead answer 400</span>
+<span class="c1"># "Failed to lookup user" for every message with a mention.</span>
+<span class="n">_SESSION_ERRORS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Failed to lookup user"</span><span class="p">,</span> <span class="s2">"Can't retrieve session"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_session_error</span><span class="p">(</span><span class="n">error</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="n">status</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="s2">"status"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="n">body</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="s2">"body"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">status</span> <span class="o">==</span> <span class="mi">401</span> <span class="ow">or</span> <span class="p">(</span><span class="n">status</span> <span class="o">==</span> <span class="mi">400</span> <span class="ow">and</span> <span class="nb">any</span><span class="p">(</span><span class="n">marker</span> <span class="ow">in</span> <span class="n">body</span> <span class="k">for</span> <span class="n">marker</span> <span class="ow">in</span> <span class="n">_SESSION_ERRORS</span><span class="p">))</span>
+
+
+<span class="n">_LOOKUP_FAILED</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Failed to lookup user </span><span class="se">\\</span><span class="s1">?"(\d+)'</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_error_text</span><span class="p">(</span><span class="n">error</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">getattr</span><span class="p">(</span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="s1">'status'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="nb">getattr</span><span class="p">(</span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="s1">'body'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">strip</span><span class="p">()[:</span><span class="mi">300</span><span class="p">]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_symphony_attachments</span><span class="p">(</span><span class="n">attachments_info</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">stream_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">message_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Attachment</span><span class="p">]:</span>
@@ -1576,8 +1595,6 @@ window.runMermaid = runMermaid;</script>
         <span class="n">channel_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span>
 
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">message_service</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">messages</span><span class="p">()</span>
-
             <span class="c1"># Ensure content is wrapped in messageML tags</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">content</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"&lt;messageML&gt;"</span><span class="p">):</span>
                 <span class="n">content</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;messageML&gt;</span><span class="si">{</span><span class="n">content</span><span class="si">}</span><span class="s2">&lt;/messageML&gt;"</span>
@@ -1586,7 +1603,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">data</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"data"</span><span class="p">)</span>
             <span class="n">attachments</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attachments"</span><span class="p">)</span>
 
-            <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">message_service</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_send_bdk_message</span><span class="p">(</span>
                 <span class="n">stream_id</span><span class="o">=</span><span class="n">channel_id</span><span class="p">,</span>
                 <span class="n">message</span><span class="o">=</span><span class="n">content</span><span class="p">,</span>
                 <span class="n">data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span>
@@ -1601,8 +1618,56 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">channel</span><span class="o">=</span><span class="n">SymphonyChannel</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">channel_id</span><span class="p">),</span>
             <span class="p">)</span>
 
+        <span class="k">except</span> <span class="n">BackendSessionError</span><span class="p">:</span>
+            <span class="k">raise</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Failed to send message: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_send_bdk_message</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Send through the BDK message service, signing in again once if the session stopped working.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            BackendSessionError: If signing in again fails, or the send still fails</span>
+<span class="sd">                with a session error afterwards.</span>
+<span class="sd">        """</span>
+        <span class="n">messages</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">messages</span><span class="p">()</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="k">await</span> <span class="n">messages</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_session_error</span><span class="p">(</span><span class="n">error</span><span class="p">):</span>
+                <span class="k">raise</span>
+            <span class="n">failure</span> <span class="o">=</span> <span class="n">error</span>
+        <span class="n">log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Symphony send failed with a session error, signing in again: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">_error_text</span><span class="p">(</span><span class="n">failure</span><span class="p">))</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">bot_session</span><span class="p">()</span><span class="o">.</span><span class="n">refresh</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">BackendSessionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Symphony sign-in failed after a session error: </span><span class="si">{</span><span class="n">_error_text</span><span class="p">(</span><span class="n">failure</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span>
+        <span class="k">for</span> <span class="n">attachment</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attachment"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]:</span>
+            <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">attachment</span><span class="p">,</span> <span class="s2">"seek"</span><span class="p">):</span>
+                <span class="n">attachment</span><span class="o">.</span><span class="n">seek</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">return</span> <span class="k">await</span> <span class="n">messages</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">_is_session_error</span><span class="p">(</span><span class="n">error</span><span class="p">)</span> <span class="ow">and</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_session_lost</span><span class="p">(</span><span class="n">error</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">BackendSessionError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Symphony send still failing after signing in again: </span><span class="si">{</span><span class="n">_error_text</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span>
+            <span class="k">raise</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_session_lost</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">error</span><span class="p">:</span> <span class="ne">Exception</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether a session error that outlasted signing in again means the session is lost.</span>
+
+<span class="sd">        The agent answers "Failed to lookup user" both when the session is lost and</span>
+<span class="sd">        when a mention names a user who does not exist or is deactivated, so the pod</span>
+<span class="sd">        is asked whether the user is active.</span>
+<span class="sd">        """</span>
+        <span class="n">match</span> <span class="o">=</span> <span class="n">_LOOKUP_FAILED</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">error</span><span class="p">,</span> <span class="s2">"body"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">match</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">users</span><span class="p">()</span><span class="o">.</span><span class="n">list_users_by_ids</span><span class="p">([</span><span class="nb">int</span><span class="p">(</span><span class="n">match</span><span class="p">[</span><span class="mi">1</span><span class="p">])],</span> <span class="n">active</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="n">users</span> <span class="o">=</span> <span class="n">found</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"users"</span><span class="p">,</span> <span class="p">[])</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="s2">"users"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">users</span><span class="p">)</span>
 
 <div class="viewcode-block" id="SymphonyBackend.upload_file">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.symphony.backend.SymphonyBackend.upload_file">[docs]</a>
@@ -1649,7 +1714,6 @@ window.runMermaid = runMermaid;</script>
             <span class="n">os</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">fd</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
             <span class="n">os</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fd</span><span class="p">)</span>
 
-            <span class="n">message_service</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">messages</span><span class="p">()</span>
             <span class="n">body</span> <span class="o">=</span> <span class="n">content</span> <span class="ow">or</span> <span class="n">title</span> <span class="ow">or</span> <span class="n">filename</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">body</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"&lt;messageML&gt;"</span><span class="p">):</span>
                 <span class="n">body</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;messageML&gt;</span><span class="si">{</span><span class="n">body</span><span class="si">}</span><span class="s2">&lt;/messageML&gt;"</span>
@@ -1660,7 +1724,7 @@ window.runMermaid = runMermaid;</script>
 
             <span class="n">attachment</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">to_thread</span><span class="p">(</span><span class="nb">open</span><span class="p">,</span> <span class="n">tmp_path</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">message_service</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span>
+                <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_send_bdk_message</span><span class="p">(</span>
                     <span class="n">stream_id</span><span class="o">=</span><span class="n">channel_id</span><span class="p">,</span>
                     <span class="n">message</span><span class="o">=</span><span class="n">body</span><span class="p">,</span>
                     <span class="n">attachment</span><span class="o">=</span><span class="p">[</span><span class="n">attachment</span><span class="p">],</span>
@@ -1675,6 +1739,8 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">author</span><span class="o">=</span><span class="n">SymphonyUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_bot_user_id_int</span><span class="p">))</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot_user_id_int</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
                 <span class="n">channel</span><span class="o">=</span><span class="n">SymphonyChannel</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">channel_id</span><span class="p">),</span>
             <span class="p">)</span>
+        <span class="k">except</span> <span class="n">BackendSessionError</span><span class="p">:</span>
+            <span class="k">raise</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="n">log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
                 <span class="s2">"Symphony upload failed filename=</span><span class="si">%r</span><span class="s2"> content_type=</span><span class="si">%r</span><span class="s2"> size=</span><span class="si">%d</span><span class="s2"> status=</span><span class="si">%r</span><span class="s2"> error_type=</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span>
@@ -1896,8 +1962,6 @@ window.runMermaid = runMermaid;</script>
         <span class="n">dest_channel_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">to_channel</span><span class="p">)</span>
 
         <span class="k">try</span><span class="p">:</span>
-            <span class="n">message_service</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">messages</span><span class="p">()</span>
-
             <span class="c1"># Build the forwarded message content in MessageML</span>
             <span class="c1"># Styled to resemble Symphony's native forwarded message UI</span>
             <span class="n">content_parts</span> <span class="o">=</span> <span class="p">[]</span>
@@ -1949,7 +2013,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">forwarded_content</span> <span class="o">=</span> <span class="s2">"&lt;messageML&gt;"</span> <span class="o">+</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">content_parts</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"&lt;/messageML&gt;"</span>
 
             <span class="c1"># Send the forwarded message</span>
-            <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="n">message_service</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span>
+            <span class="n">result</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_send_bdk_message</span><span class="p">(</span>
                 <span class="n">dest_channel_id</span><span class="p">,</span>
                 <span class="n">forwarded_content</span><span class="p">,</span>
             <span class="p">)</span>
@@ -1968,6 +2032,8 @@ window.runMermaid = runMermaid;</script>
 
             <span class="k">return</span> <span class="n">forwarded_msg</span>
 
+        <span class="k">except</span> <span class="n">BackendSessionError</span><span class="p">:</span>
+            <span class="k">raise</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Failed to forward message: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span></div>
 
