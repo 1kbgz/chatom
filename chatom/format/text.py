@@ -32,6 +32,7 @@ __all__ = (
     "Quote",
     "Raw",
     "Span",
+    "Spoiler",
     "Strikethrough",
     "Text",
     "TextNode",
@@ -271,6 +272,27 @@ class Underline(TextNode):
         elif fmt in (Format.HTML, Format.TELEGRAM_HTML):
             return _emphasize(content, "<u>", "</u>")
         # Most formats don't support underline
+        return content
+
+
+class Spoiler(TextNode):
+    """Text hidden until the reader reveals it.
+
+    Attributes:
+        child: The hidden content.
+    """
+
+    child: "TextNode" = Field(description="The hidden content.")
+
+    def render(self, format: FORMAT = Format.MARKDOWN) -> str:
+        content = self.child.render(format)
+        fmt = Format(format) if isinstance(format, str) else format
+
+        if fmt == Format.DISCORD_MARKDOWN:
+            return _emphasize(content, "||")
+        elif fmt == Format.TELEGRAM_HTML:
+            return _emphasize(content, "<tg-spoiler>", "</tg-spoiler>")
+        # Other formats have no spoiler markup
         return content
 
 

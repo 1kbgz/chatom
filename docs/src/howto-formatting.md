@@ -88,6 +88,22 @@ message_ml = parsed.render("symphony_messageml")
 plain_text = convert_format("**Ready**", "markdown", "plaintext")
 ```
 
+## Show a message in a web page
+
+`parse_markup` reads text in any backend's own markup: Slack mrkdwn, Discord and Zulip Markdown, Matrix and Telegram HTML, Symphony MessageML, and IRC formatting codes. Mentions, channel references, custom emoji, and spoilers become their own nodes.
+
+`render_safe_html` writes a node tree as HTML that can go straight into a page. It uses only the tags in `SAFE_HTML_TAGS`, escapes all text, keeps links only for `http`, `https`, and `mailto` URLs, and marks mentions, channels, emoji, and spoilers with the `chatom-mention`, `chatom-channel`, `chatom-emoji`, and `chatom-spoiler` classes. `message_to_safe_html` does the same for a whole `Message`, adding its attachments and embeds and using the names in `message.mentions`.
+
+```python
+from chatom import Message
+from chatom.format import message_to_safe_html, parse_markup, render_safe_html
+
+html = render_safe_html(parse_markup("*Ready* for <https://example.com|release>, <@U123>", "slack-markdown"))
+preview = message_to_safe_html(Message(backend="discord", content="**Ready** ||soon||"))
+```
+
+`message_to_safe_html` renders `message.content`, which is what backends send, and ignores `formatted_content`.
+
 ## Add embeds and interactive components
 
 ```python

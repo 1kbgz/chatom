@@ -27,7 +27,8 @@ from .message import (
     get_format_for_backend,
     render_message,
 )
-from .parse import convert_format, parse_markdown
+from .parse import convert_format, parse_markdown, parse_markup
+from .safe_html import SAFE_HTML_CLASSES, SAFE_HTML_TAGS, message_to_safe_html, render_safe_html
 from .table import Table, TableAlignment, TableCell, TableRow
 from .text import (
     Bold,
@@ -46,6 +47,7 @@ from .text import (
     Paragraph,
     Quote,
     Span,
+    Spoiler,
     Strikethrough,
     Text,
     TextNode,
@@ -78,6 +80,8 @@ __all__ = (
     "HTML",
     "MARKDOWN",
     "PLAINTEXT",
+    "SAFE_HTML_CLASSES",
+    "SAFE_HTML_TAGS",
     "SLACK_MARKDOWN",
     "SYMPHONY_MESSAGEML",
     "TELEGRAM_HTML",
@@ -115,6 +119,7 @@ __all__ = (
     "SelectMenu",
     "SelectOption",
     "Span",
+    "Spoiler",
     "Strikethrough",
     # Table
     "Table",
@@ -138,9 +143,12 @@ __all__ = (
     "get_format_for_backend",
     "italic",
     "link",
+    "message_to_safe_html",
     # Parse / convert
     "parse_markdown",
+    "parse_markup",
     "render_message",
+    "render_safe_html",
     # Helper functions
     "text",
 )
