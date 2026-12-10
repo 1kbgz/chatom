@@ -479,7 +479,7 @@ class DiscordBackend(BackendBase):
             except (discord.NotFound, discord.HTTPException, ValueError):
                 pass
 
-        # Name/handle search - check cache only (Discord API doesn't support user search)
+        # Name/handle search: the cache, then the members of each guild the bot is in
         if name or handle:
             for cached_user in self.users.all():
                 if isinstance(cached_user, DiscordUser):
@@ -487,7 +487,28 @@ class DiscordBackend(BackendBase):
                         return cached_user
                     if handle and cached_user.handle.lower() == handle.lower():
                         return cached_user
+            return await self._search_members(name=name, handle=handle)
 
+        return None
+
+    async def _search_members(self, *, name: str | None, handle: str | None) -> DiscordUser | None:
+        """Find a guild member whose username is `handle` or whose display or global name is `name`, ignoring case.
+
+        Discord searches members by username or nickname prefix, so only an exact match counts.
+        """
+        query = handle or name or ""
+        for guild in self._client.guilds:
+            try:
+                members = await guild.query_members(query=query, limit=100)
+            except (TimeoutError, discord.HTTPException, discord.ClientException):
+                _log.debug("Searching members of %s failed", guild, exc_info=True)
+                continue
+            for member in members:
+                names = {member.display_name.lower(), (member.global_name or "").lower()}
+                if (handle and member.name.lower() == handle.lower()) or (name and name.lower() in names):
+                    user = _discord_user(member)
+                    self.users.add(user)
+                    return user
         return None
 
     async def fetch_channel(
