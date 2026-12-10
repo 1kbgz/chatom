@@ -24,6 +24,7 @@ from .backend import (
     BackendBase,
     BackendConfig,
     BackendRegistry,
+    BackendSessionError,
     get_backend,
     get_backend_format,
     list_backends,
@@ -220,6 +221,7 @@ __all__ = (
     # Conversion utilities
     "BackendNotFoundError",
     "BackendRegistry",
+    "BackendSessionError",
     # Base classes
     "BaseModel",
     "Bold",

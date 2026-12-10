@@ -17,7 +17,7 @@ from csp import ts
 from csp.impl.pushadapter import PushInputAdapter
 from csp.impl.wiring import py_push_adapter_def
 
-from ..backend import BackendBase
+from ..backend import BackendBase, BackendSessionError
 from ..base import Channel, Message, Presence, ReactionEvent
 from .runner import BackendRunner
 
@@ -446,19 +446,27 @@ async def _send_one(backend: BackendBase, msg: Message, on_sent: Callable[[Messa
                 on_sent(Message(channel=Channel(id=msg.channel_id), attachments=[att]), uploaded)
         except NotImplementedError:
             log.warning(f"Backend {type(backend).__name__} does not support file uploads, skipping {att.filename!r}")
+        except BackendSessionError:
+            raise
         except Exception:
             log.exception(f"Failed uploading {att.filename!r}")
 
     log.debug("Message sent successfully")
 
 
-def _send_messages_thread(msg_queue: Queue, backend: BackendBase, on_sent: Callable[[Message, Message], None] | None = None):
+def _send_messages_thread(
+    msg_queue: Queue,
+    backend: BackendBase,
+    on_sent: Callable[[Message, Message], None] | None = None,
+    on_error: Callable[[Message, Exception], None] | None = None,
+):
     """Thread function to send messages from queue using the backend.
 
     Sends go through the backend's shared runner, so the writer reuses the
     reader's connection instead of opening its own. ``on_sent`` observes the
     returned platform message for the text send and each separate binary
-    attachment upload.
+    attachment upload. ``on_error`` observes each message that failed to send,
+    with the error; the writer carries on with the next message either way.
     """
     log.debug("Message writer thread started")
     runner = BackendRunner.acquire(backend)
@@ -474,8 +482,13 @@ def _send_messages_thread(msg_queue: Queue, backend: BackendBase, on_sent: Calla
 
             try:
                 runner.call(lambda b, m=msg: _send_one(b, m, on_sent)).result()
-            except Exception:
+            except Exception as error:
                 log.exception("Failed sending message")
+                if on_error is not None:
+                    try:
+                        on_error(msg, error)
+                    except Exception:
+                        log.exception("Send error callback failed")
     finally:
         runner.release()
     log.debug("Message writer thread finished")

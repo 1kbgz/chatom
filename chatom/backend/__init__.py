@@ -3,7 +3,7 @@
 This module provides the backend base class, configuration, and registry.
 """
 
-from .backend import AttachmentDownloadLimitError, Backend, BackendBase, SyncHelper
+from .backend import AttachmentDownloadLimitError, Backend, BackendBase, BackendSessionError, SyncHelper
 from .backend_config import BackendConfig
 from .backend_registry import (
     BackendRegistry,
@@ -22,6 +22,7 @@ __all__ = (
     "BackendConfig",
     # Registry
     "BackendRegistry",
+    "BackendSessionError",
     "SyncHelper",
     "get_backend",
     "get_backend_format",

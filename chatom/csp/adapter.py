@@ -128,7 +128,7 @@ class BackendAdapter:
         )
 
     @csp.node
-    def _write_message(self, msg: ts[Message], on_sent: object = None):
+    def _write_message(self, msg: ts[Message], on_sent: object = None, on_error: object = None):
         """Internal node for writing messages."""
         with csp.state():
             s_queue: Queue | None = None
@@ -138,7 +138,7 @@ class BackendAdapter:
             s_queue = Queue(maxsize=0)
             s_thread = threading.Thread(
                 target=_send_messages_thread,
-                args=(s_queue, self._backend, on_sent),
+                args=(s_queue, self._backend, on_sent, on_error),
                 daemon=True,
             )
             s_thread.start()
@@ -169,11 +169,19 @@ class BackendAdapter:
             ...     adapter.publish(response)
         """
         callback = on_sent if on_sent is not None else getattr(self, "_message_sent_callback", None)
-        self._write_message(msg=msg, on_sent=callback)
+        self._write_message(msg=msg, on_sent=callback, on_error=getattr(self, "_message_error_callback", None))
 
     def set_message_callback(self, callback) -> None:
         """Observe posted messages without changing platform publish overrides."""
         self._message_sent_callback = callback
+
+    def set_error_callback(self, callback) -> None:
+        """Observe failed sends, as ``callback(message, error)``, without changing platform publish overrides.
+
+        A :class:`~chatom.backend.BackendSessionError` means the backend's
+        connection cannot recover in this process.
+        """
+        self._message_error_callback = callback
 
     @csp.node
     def _set_presence(self, presence: ts[str], timeout: float = 5.0):
