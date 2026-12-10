@@ -21,10 +21,15 @@ class FakeStreams:
         self.queries: list[str] = []
 
     async def search_all_rooms(self, query, chunk_size=50, max_number=None, include_non_discoverable=False):
+        # The BDK's search_all_rooms is a coroutine that returns the async generator
         self.queries.append(query.query)
-        for room in self.rooms:
-            if query.query.lower() in room.room_attributes.name.lower():
-                yield room
+
+        async def rooms():
+            for room in self.rooms:
+                if query.query.lower() in room.room_attributes.name.lower():
+                    yield room
+
+        return rooms()
 
 
 @pytest.mark.asyncio
