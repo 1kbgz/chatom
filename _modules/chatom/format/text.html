@@ -694,6 +694,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"Quote"</span><span class="p">,</span>
     <span class="s2">"Raw"</span><span class="p">,</span>
     <span class="s2">"Span"</span><span class="p">,</span>
+    <span class="s2">"Spoiler"</span><span class="p">,</span>
     <span class="s2">"Strikethrough"</span><span class="p">,</span>
     <span class="s2">"Text"</span><span class="p">,</span>
     <span class="s2">"TextNode"</span><span class="p">,</span>
@@ -973,6 +974,33 @@ window.runMermaid = runMermaid;</script>
         <span class="k">elif</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">TELEGRAM_HTML</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"&lt;u&gt;"</span><span class="p">,</span> <span class="s2">"&lt;/u&gt;"</span><span class="p">)</span>
         <span class="c1"># Most formats don't support underline</span>
+        <span class="k">return</span> <span class="n">content</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="Spoiler">
+<a class="viewcode-back" href="../../../docs/src/api-format.html#chatom.format.text.Spoiler">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">Spoiler</span><span class="p">(</span><span class="n">TextNode</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Text hidden until the reader reveals it.</span>
+
+<span class="sd">    Attributes:</span>
+<span class="sd">        child: The hidden content.</span>
+<span class="sd">    """</span>
+
+    <span class="n">child</span><span class="p">:</span> <span class="s2">"TextNode"</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="s2">"The hidden content."</span><span class="p">)</span>
+
+<div class="viewcode-block" id="Spoiler.render">
+<a class="viewcode-back" href="../../../docs/src/api-format.html#chatom.format.text.Spoiler.render">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">render</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">format</span><span class="p">:</span> <span class="n">FORMAT</span> <span class="o">=</span> <span class="n">Format</span><span class="o">.</span><span class="n">MARKDOWN</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+        <span class="n">content</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">child</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span>
+        <span class="n">fmt</span> <span class="o">=</span> <span class="n">Format</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">format</span>
+
+        <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"||"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">TELEGRAM_HTML</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_emphasize</span><span class="p">(</span><span class="n">content</span><span class="p">,</span> <span class="s2">"&lt;tg-spoiler&gt;"</span><span class="p">,</span> <span class="s2">"&lt;/tg-spoiler&gt;"</span><span class="p">)</span>
+        <span class="c1"># Other formats have no spoiler markup</span>
         <span class="k">return</span> <span class="n">content</span></div>
 </div>
 

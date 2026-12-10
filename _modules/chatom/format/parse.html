@@ -667,16 +667,20 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">"""</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">mistune</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">Field</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">.parse_slack</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_slack</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.table</span><span class="w"> </span><span class="kn">import</span> <span class="n">Table</span><span class="p">,</span> <span class="n">TableRow</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.text</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Bold</span><span class="p">,</span>
+    <span class="n">ChannelMention</span><span class="p">,</span>
     <span class="n">Code</span><span class="p">,</span>
     <span class="n">CodeBlock</span><span class="p">,</span>
     <span class="n">Document</span><span class="p">,</span>
+    <span class="n">Emoji</span><span class="p">,</span>
     <span class="n">Heading</span><span class="p">,</span>
     <span class="n">HorizontalRule</span><span class="p">,</span>
     <span class="n">Italic</span><span class="p">,</span>
@@ -687,17 +691,86 @@ window.runMermaid = runMermaid;</script>
     <span class="n">Paragraph</span><span class="p">,</span>
     <span class="n">Quote</span><span class="p">,</span>
     <span class="n">Span</span><span class="p">,</span>
+    <span class="n">Spoiler</span><span class="p">,</span>
     <span class="n">Strikethrough</span><span class="p">,</span>
     <span class="n">Text</span><span class="p">,</span>
     <span class="n">TextNode</span><span class="p">,</span>
+    <span class="n">Underline</span><span class="p">,</span>
     <span class="n">UnorderedList</span><span class="p">,</span>
+    <span class="n">UserMention</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.variant</span><span class="w"> </span><span class="kn">import</span> <span class="n">FORMAT</span><span class="p">,</span> <span class="n">Format</span>
 
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"convert_format"</span><span class="p">,</span> <span class="s2">"parse_markdown"</span><span class="p">)</span>
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"convert_format"</span><span class="p">,</span> <span class="s2">"parse_markdown"</span><span class="p">,</span> <span class="s2">"parse_markup"</span><span class="p">)</span>
 
 <span class="c1"># Singleton mistune parser with table + strikethrough support</span>
 <span class="n">_md</span> <span class="o">=</span> <span class="n">mistune</span><span class="o">.</span><span class="n">create_markdown</span><span class="p">(</span><span class="n">renderer</span><span class="o">=</span><span class="s2">"ast"</span><span class="p">,</span> <span class="n">plugins</span><span class="o">=</span><span class="p">[</span><span class="s2">"table"</span><span class="p">,</span> <span class="s2">"strikethrough"</span><span class="p">])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_entity_rule</span><span class="p">(</span><span class="n">tok_type</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">attrs</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">],</span> <span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A mistune inline rule that turns the whole match into one ``tok_type`` token."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">parse_entity</span><span class="p">(</span><span class="n">inline</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span>
+        <span class="n">state</span><span class="o">.</span><span class="n">append_token</span><span class="p">({</span><span class="s2">"type"</span><span class="p">:</span> <span class="n">tok_type</span><span class="p">,</span> <span class="s2">"raw"</span><span class="p">:</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span> <span class="s2">"attrs"</span><span class="p">:</span> <span class="n">attrs</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">))})</span>
+        <span class="k">return</span> <span class="n">m</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+
+    <span class="k">return</span> <span class="n">parse_entity</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_wrap_rule</span><span class="p">(</span><span class="n">tok_type</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">width</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Callable</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A mistune inline rule for text between two markers ``width`` characters long."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">parse_wrapped</span><span class="p">(</span><span class="n">inline</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span>
+        <span class="n">inner</span> <span class="o">=</span> <span class="n">state</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="n">inner</span><span class="o">.</span><span class="n">src</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)[</span><span class="n">width</span><span class="p">:</span><span class="o">-</span><span class="n">width</span><span class="p">]</span>
+        <span class="n">state</span><span class="o">.</span><span class="n">append_token</span><span class="p">({</span><span class="s2">"type"</span><span class="p">:</span> <span class="n">tok_type</span><span class="p">,</span> <span class="s2">"children"</span><span class="p">:</span> <span class="n">inline</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">inner</span><span class="p">)})</span>
+        <span class="k">return</span> <span class="n">m</span><span class="o">.</span><span class="n">end</span><span class="p">()</span>
+
+    <span class="k">return</span> <span class="n">parse_wrapped</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_zulip_mention</span><span class="p">(</span><span class="n">raw</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="c1"># @**Name**, @_**Name** (silent), or @**Name|id**</span>
+    <span class="n">name</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">user_id</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"@_"</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"*"</span><span class="p">)</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"|"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="n">user_id</span> <span class="ow">or</span> <span class="n">name</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_zulip_channel</span><span class="p">(</span><span class="n">raw</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="c1"># #**stream** or #**stream&gt;topic**</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"#"</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"*"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_discord_emoji</span><span class="p">(</span><span class="n">raw</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+    <span class="c1"># &lt;:name:id&gt; or &lt;a:name:id&gt; (animated)</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">emoji_id</span> <span class="o">=</span> <span class="n">raw</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"&lt;&gt;"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">":"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span> <span class="s2">"id"</span><span class="p">:</span> <span class="n">emoji_id</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_markdown_with</span><span class="p">(</span><span class="n">rules</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">mistune</span><span class="o">.</span><span class="n">Markdown</span><span class="p">:</span>
+    <span class="n">md</span> <span class="o">=</span> <span class="n">mistune</span><span class="o">.</span><span class="n">create_markdown</span><span class="p">(</span><span class="n">renderer</span><span class="o">=</span><span class="s2">"ast"</span><span class="p">,</span> <span class="n">plugins</span><span class="o">=</span><span class="p">[</span><span class="s2">"table"</span><span class="p">,</span> <span class="s2">"strikethrough"</span><span class="p">])</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">pattern</span><span class="p">,</span> <span class="n">func</span> <span class="ow">in</span> <span class="n">rules</span><span class="p">:</span>
+        <span class="n">md</span><span class="o">.</span><span class="n">inline</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">pattern</span><span class="p">,</span> <span class="n">func</span><span class="p">,</span> <span class="n">before</span><span class="o">=</span><span class="s2">"emphasis"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">md</span>
+
+
+<span class="n">_WRAPPED</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"(?=\S)[\s\S]+?(?&lt;=\S)"</span>
+<span class="n">_zulip_md</span> <span class="o">=</span> <span class="n">_markdown_with</span><span class="p">(</span>
+    <span class="p">[</span>
+        <span class="p">(</span><span class="s2">"zulip_user"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"@_?\*\*[^*\n]+?\*\*"</span><span class="p">,</span> <span class="n">_entity_rule</span><span class="p">(</span><span class="s2">"user_mention"</span><span class="p">,</span> <span class="n">_zulip_mention</span><span class="p">)),</span>
+        <span class="p">(</span><span class="s2">"zulip_channel"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"#\*\*[^*\n]+?\*\*"</span><span class="p">,</span> <span class="n">_entity_rule</span><span class="p">(</span><span class="s2">"channel_mention"</span><span class="p">,</span> <span class="n">_zulip_channel</span><span class="p">)),</span>
+    <span class="p">]</span>
+<span class="p">)</span>
+<span class="n">_discord_md</span> <span class="o">=</span> <span class="n">_markdown_with</span><span class="p">(</span>
+    <span class="p">[</span>
+        <span class="p">(</span><span class="s2">"discord_user"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"&lt;@[!&amp;]?\d+&gt;"</span><span class="p">,</span> <span class="n">_entity_rule</span><span class="p">(</span><span class="s2">"user_mention"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">raw</span><span class="p">:</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="n">raw</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"&lt;@!&amp;&gt;"</span><span class="p">)})),</span>
+        <span class="p">(</span><span class="s2">"discord_channel"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"&lt;#\d+&gt;"</span><span class="p">,</span> <span class="n">_entity_rule</span><span class="p">(</span><span class="s2">"channel_mention"</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">raw</span><span class="p">:</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="n">raw</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"&lt;#&gt;"</span><span class="p">)})),</span>
+        <span class="p">(</span><span class="s2">"discord_emoji"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"&lt;a?:\w+:\d+&gt;"</span><span class="p">,</span> <span class="n">_entity_rule</span><span class="p">(</span><span class="s2">"custom_emoji"</span><span class="p">,</span> <span class="n">_discord_emoji</span><span class="p">)),</span>
+        <span class="c1"># Discord reads __x__ as underline, not bold</span>
+        <span class="p">(</span><span class="s2">"discord_underline"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"__"</span> <span class="o">+</span> <span class="n">_WRAPPED</span> <span class="o">+</span> <span class="sa">r</span><span class="s2">"__(?!_)"</span><span class="p">,</span> <span class="n">_wrap_rule</span><span class="p">(</span><span class="s2">"underline"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)),</span>
+        <span class="p">(</span><span class="s2">"discord_spoiler"</span><span class="p">,</span> <span class="sa">r</span><span class="s2">"\|\|"</span> <span class="o">+</span> <span class="n">_WRAPPED</span> <span class="o">+</span> <span class="sa">r</span><span class="s2">"\|\|"</span><span class="p">,</span> <span class="n">_wrap_rule</span><span class="p">(</span><span class="s2">"spoiler"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)),</span>
+    <span class="p">]</span>
+<span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_TableNode</span><span class="p">(</span><span class="n">TextNode</span><span class="p">):</span>
@@ -742,19 +815,32 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"strikethrough"</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">Strikethrough</span><span class="p">(</span><span class="n">child</span><span class="o">=</span><span class="n">_convert_inline</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="s2">"children"</span><span class="p">]))</span>
 
+    <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"underline"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Underline</span><span class="p">(</span><span class="n">child</span><span class="o">=</span><span class="n">_convert_inline</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="s2">"children"</span><span class="p">]))</span>
+
+    <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"spoiler"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Spoiler</span><span class="p">(</span><span class="n">child</span><span class="o">=</span><span class="n">_convert_inline</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="s2">"children"</span><span class="p">]))</span>
+
+    <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"user_mention"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">UserMention</span><span class="p">(</span><span class="n">user_id</span><span class="o">=</span><span class="n">node</span><span class="p">[</span><span class="s2">"attrs"</span><span class="p">][</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">display_name</span><span class="o">=</span><span class="n">node</span><span class="p">[</span><span class="s2">"attrs"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+
+    <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"channel_mention"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">ChannelMention</span><span class="p">(</span><span class="n">channel_id</span><span class="o">=</span><span class="n">node</span><span class="p">[</span><span class="s2">"attrs"</span><span class="p">][</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">display_name</span><span class="o">=</span><span class="n">node</span><span class="p">[</span><span class="s2">"attrs"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+
+    <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"custom_emoji"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Emoji</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">node</span><span class="p">[</span><span class="s2">"attrs"</span><span class="p">][</span><span class="s2">"name"</span><span class="p">],</span> <span class="n">custom_id</span><span class="o">=</span><span class="n">node</span><span class="p">[</span><span class="s2">"attrs"</span><span class="p">][</span><span class="s2">"id"</span><span class="p">])</span>
+
     <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"codespan"</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">Code</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"raw"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
 
     <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"link"</span><span class="p">:</span>
-        <span class="n">children</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"children"</span><span class="p">,</span> <span class="p">[])</span>
-        <span class="n">link_text</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"raw"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">children</span><span class="p">)</span> <span class="k">if</span> <span class="n">children</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">link_text</span> <span class="o">=</span> <span class="n">_render_inline_text</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"children"</span><span class="p">,</span> <span class="p">[]))</span>
         <span class="n">url</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attrs"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"url"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">Link</span><span class="p">(</span><span class="n">text</span><span class="o">=</span><span class="n">link_text</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">url</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">t</span> <span class="o">==</span> <span class="s2">"image"</span><span class="p">:</span>
         <span class="c1"># Render as a link fallback</span>
-        <span class="n">alt</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"children"</span><span class="p">,</span> <span class="p">[{}])</span>
-        <span class="n">alt_text</span> <span class="o">=</span> <span class="n">alt</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"raw"</span><span class="p">,</span> <span class="s2">"image"</span><span class="p">)</span> <span class="k">if</span> <span class="n">alt</span> <span class="k">else</span> <span class="s2">"image"</span>
+        <span class="n">alt_text</span> <span class="o">=</span> <span class="n">_render_inline_text</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"children"</span><span class="p">,</span> <span class="p">[]))</span> <span class="ow">or</span> <span class="s2">"image"</span>
         <span class="n">url</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attrs"</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"url"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">Link</span><span class="p">(</span><span class="n">text</span><span class="o">=</span><span class="n">alt_text</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">url</span><span class="p">)</span>
 
@@ -836,13 +922,8 @@ window.runMermaid = runMermaid;</script>
 <span class="w">    </span><span class="sd">"""Render inline AST nodes to plain text (for table cells)."""</span>
     <span class="n">parts</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">nodes</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">node</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"text"</span> <span class="ow">or</span> <span class="n">node</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"codespan"</span><span class="p">:</span>
-            <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"raw"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
-        <span class="k">elif</span> <span class="n">node</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"strong"</span> <span class="ow">or</span> <span class="n">node</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"emphasis"</span><span class="p">:</span>
-            <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_render_inline_text</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"children"</span><span class="p">,</span> <span class="p">[])))</span>
-        <span class="k">elif</span> <span class="n">node</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"link"</span><span class="p">:</span>
-            <span class="n">children</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"children"</span><span class="p">,</span> <span class="p">[])</span>
-            <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_render_inline_text</span><span class="p">(</span><span class="n">children</span><span class="p">))</span>
+        <span class="k">if</span> <span class="s2">"children"</span> <span class="ow">in</span> <span class="n">node</span><span class="p">:</span>
+            <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_render_inline_text</span><span class="p">(</span><span class="n">node</span><span class="p">[</span><span class="s2">"children"</span><span class="p">]))</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">parts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"raw"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
     <span class="k">return</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span>
@@ -862,9 +943,99 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    Returns:</span>
 <span class="sd">        Document containing the parsed TextNode tree.</span>
 <span class="sd">    """</span>
-    <span class="n">ast</span> <span class="o">=</span> <span class="n">_md</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_parse_with</span><span class="p">(</span><span class="n">_md</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_parse_with</span><span class="p">(</span><span class="n">md</span><span class="p">:</span> <span class="n">mistune</span><span class="o">.</span><span class="n">Markdown</span><span class="p">,</span> <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Document</span><span class="p">:</span>
+    <span class="n">ast</span> <span class="o">=</span> <span class="n">md</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
     <span class="n">nodes</span> <span class="o">=</span> <span class="p">[</span><span class="n">_convert_block</span><span class="p">(</span><span class="n">node</span><span class="p">)</span> <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">ast</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)]</span>
-    <span class="k">return</span> <span class="n">Document</span><span class="p">(</span><span class="n">children</span><span class="o">=</span><span class="n">nodes</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">Document</span><span class="p">(</span><span class="n">children</span><span class="o">=</span><span class="n">nodes</span><span class="p">)</span>
+
+
+<span class="n">_IRC_STYLES</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"</span><span class="se">\x02</span><span class="s2">"</span><span class="p">:</span> <span class="n">Bold</span><span class="p">,</span> <span class="s2">"</span><span class="se">\x1d</span><span class="s2">"</span><span class="p">:</span> <span class="n">Italic</span><span class="p">,</span> <span class="s2">"</span><span class="se">\x1f</span><span class="s2">"</span><span class="p">:</span> <span class="n">Underline</span><span class="p">,</span> <span class="s2">"</span><span class="se">\x1e</span><span class="s2">"</span><span class="p">:</span> <span class="n">Strikethrough</span><span class="p">,</span> <span class="s2">"</span><span class="se">\x11</span><span class="s2">"</span><span class="p">:</span> <span class="n">Code</span><span class="p">}</span>
+<span class="n">_IRC_ORDER</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">_IRC_STYLES</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+<span class="c1"># Colors (\x03 and hex \x04) and reverse video (\x16) have no node, so they are removed</span>
+<span class="n">_IRC_COLOR</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\x03(?:\d{1,2}(?:,\d{1,2})?)?|\x04(?:[0-9a-fA-F]</span><span class="si">{6}</span><span class="s2">(?:,[0-9a-fA-F]</span><span class="si">{6}</span><span class="s2">)?)?|\x16"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_irc_nodes</span><span class="p">(</span><span class="n">runs</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">]],</span> <span class="n">order</span><span class="p">:</span> <span class="nb">list</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">TextNode</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Nodes for ``runs`` of text, grouping neighbors that share the next style in ``order``."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">order</span><span class="p">:</span>
+        <span class="n">nodes</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">TextNode</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">text</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">runs</span><span class="p">:</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">line</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)):</span>
+                <span class="k">if</span> <span class="n">i</span><span class="p">:</span>
+                    <span class="n">nodes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">LineBreak</span><span class="p">())</span>
+                <span class="k">if</span> <span class="n">line</span><span class="p">:</span>
+                    <span class="n">nodes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Text</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="n">line</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">nodes</span>
+    <span class="n">style</span><span class="p">,</span> <span class="n">rest</span> <span class="o">=</span> <span class="n">order</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">order</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+    <span class="n">nodes</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">while</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">runs</span><span class="p">):</span>
+        <span class="n">styled</span> <span class="o">=</span> <span class="n">style</span> <span class="ow">in</span> <span class="n">runs</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span>
+        <span class="n">j</span> <span class="o">=</span> <span class="n">i</span>
+        <span class="k">while</span> <span class="n">j</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">runs</span><span class="p">)</span> <span class="ow">and</span> <span class="p">(</span><span class="n">style</span> <span class="ow">in</span> <span class="n">runs</span><span class="p">[</span><span class="n">j</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span> <span class="o">==</span> <span class="n">styled</span><span class="p">:</span>
+            <span class="n">j</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="n">group</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">j</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">styled</span><span class="p">:</span>
+            <span class="n">nodes</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">_irc_nodes</span><span class="p">(</span><span class="n">group</span><span class="p">,</span> <span class="n">rest</span><span class="p">))</span>
+        <span class="k">elif</span> <span class="n">style</span> <span class="ow">is</span> <span class="n">Code</span><span class="p">:</span>
+            <span class="n">nodes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Code</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">text</span> <span class="k">for</span> <span class="n">text</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">group</span><span class="p">)))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">inner</span> <span class="o">=</span> <span class="n">_irc_nodes</span><span class="p">(</span><span class="n">group</span><span class="p">,</span> <span class="n">rest</span><span class="p">)</span>
+            <span class="n">nodes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">style</span><span class="p">(</span><span class="n">child</span><span class="o">=</span><span class="n">inner</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">inner</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="n">Span</span><span class="p">(</span><span class="n">children</span><span class="o">=</span><span class="n">inner</span><span class="p">)))</span>
+        <span class="n">i</span> <span class="o">=</span> <span class="n">j</span>
+    <span class="k">return</span> <span class="n">nodes</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_parse_irc</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Document</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""IRC text with its formatting codes turned into nodes."""</span>
+    <span class="n">runs</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">active</span><span class="p">:</span> <span class="nb">frozenset</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span>
+    <span class="n">current</span> <span class="o">=</span> <span class="s2">""</span>
+    <span class="k">for</span> <span class="n">char</span> <span class="ow">in</span> <span class="n">_IRC_COLOR</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">text</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">char</span> <span class="ow">in</span> <span class="n">_IRC_STYLES</span> <span class="ow">or</span> <span class="n">char</span> <span class="o">==</span> <span class="s2">"</span><span class="se">\x0f</span><span class="s2">"</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">current</span><span class="p">:</span>
+                <span class="n">runs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">current</span><span class="p">,</span> <span class="n">active</span><span class="p">))</span>
+                <span class="n">current</span> <span class="o">=</span> <span class="s2">""</span>
+            <span class="n">active</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span> <span class="k">if</span> <span class="n">char</span> <span class="o">==</span> <span class="s2">"</span><span class="se">\x0f</span><span class="s2">"</span> <span class="k">else</span> <span class="n">active</span> <span class="o">^</span> <span class="p">{</span><span class="n">_IRC_STYLES</span><span class="p">[</span><span class="n">char</span><span class="p">]}</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">current</span> <span class="o">+=</span> <span class="n">char</span>
+    <span class="k">if</span> <span class="n">current</span><span class="p">:</span>
+        <span class="n">runs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">current</span><span class="p">,</span> <span class="n">active</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">Document</span><span class="p">(</span><span class="n">children</span><span class="o">=</span><span class="n">_irc_nodes</span><span class="p">(</span><span class="n">runs</span><span class="p">,</span> <span class="n">_IRC_ORDER</span><span class="p">))</span>
+
+
+<div class="viewcode-block" id="parse_markup">
+<a class="viewcode-back" href="../../../docs/src/api-format.html#chatom.format.parse.parse_markup">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">parse_markup</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">format</span><span class="p">:</span> <span class="n">FORMAT</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Document</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Parse ``text`` written in a backend's native ``format`` into a Document.</span>
+
+<span class="sd">    Mentions, channel references, custom emoji, and spoilers become their own</span>
+<span class="sd">    nodes. Markup a parser does not understand is kept as text.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        text: The message text in ``format``.</span>
+<span class="sd">        format: The markup ``text`` is written in.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Document containing the parsed TextNode tree.</span>
+<span class="sd">    """</span>
+    <span class="n">fmt</span> <span class="o">=</span> <span class="n">Format</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">format</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">format</span>
+    <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">MARKDOWN</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_parse_with</span><span class="p">(</span><span class="n">_zulip_md</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_parse_with</span><span class="p">(</span><span class="n">_discord_md</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SLACK_MARKDOWN</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">parse_slack</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">fmt</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">TELEGRAM_HTML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">):</span>
+        <span class="c1"># parse_html uses this module's table node, so it is imported here</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.parse_html</span><span class="w"> </span><span class="kn">import</span> <span class="n">parse_html</span>
+
+        <span class="k">return</span> <span class="n">parse_html</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">fmt</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_parse_irc</span><span class="p">(</span><span class="n">text</span><span class="p">)</span></div>
 
 
 

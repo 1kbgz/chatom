@@ -263,6 +263,9 @@
     <a href="#convert-existing-markdown">Convert existing Markdown</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#show-a-message-in-a-web-page">Show a message in a web page</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#add-embeds-and-interactive-components">Add embeds and interactive components</a>
   </li>
 </ul>
@@ -366,6 +369,19 @@
 </pre></div>
 </div>
 </section>
+<section id="show-a-message-in-a-web-page">
+<h2>Show a message in a web page<a class="headerlink" href="#show-a-message-in-a-web-page" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">parse_markup</span></code> reads text in any backend’s own markup: Slack mrkdwn, Discord and Zulip Markdown, Matrix and Telegram HTML, Symphony MessageML, and IRC formatting codes. Mentions, channel references, custom emoji, and spoilers become their own nodes.</p>
+<p><code class="docutils literal notranslate"><span class="pre">render_safe_html</span></code> writes a node tree as HTML that can go straight into a page. It uses only the tags in <code class="docutils literal notranslate"><span class="pre">SAFE_HTML_TAGS</span></code>, escapes all text, keeps links only for <code class="docutils literal notranslate"><span class="pre">http</span></code>, <code class="docutils literal notranslate"><span class="pre">https</span></code>, and <code class="docutils literal notranslate"><span class="pre">mailto</span></code> URLs, and marks mentions, channels, emoji, and spoilers with the <code class="docutils literal notranslate"><span class="pre">chatom-mention</span></code>, <code class="docutils literal notranslate"><span class="pre">chatom-channel</span></code>, <code class="docutils literal notranslate"><span class="pre">chatom-emoji</span></code>, and <code class="docutils literal notranslate"><span class="pre">chatom-spoiler</span></code> classes. <code class="docutils literal notranslate"><span class="pre">message_to_safe_html</span></code> does the same for a whole <code class="docutils literal notranslate"><span class="pre">Message</span></code>, adding its attachments and embeds and using the names in <code class="docutils literal notranslate"><span class="pre">message.mentions</span></code>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chatom</span><span class="w"> </span><span class="kn">import</span> <span class="n">Message</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">chatom.format</span><span class="w"> </span><span class="kn">import</span> <span class="n">message_to_safe_html</span><span class="p">,</span> <span class="n">parse_markup</span><span class="p">,</span> <span class="n">render_safe_html</span>
+
+<span class="n">html</span> <span class="o">=</span> <span class="n">render_safe_html</span><span class="p">(</span><span class="n">parse_markup</span><span class="p">(</span><span class="s2">"*Ready* for &lt;https://example.com|release&gt;, &lt;@U123&gt;"</span><span class="p">,</span> <span class="s2">"slack-markdown"</span><span class="p">))</span>
+<span class="n">preview</span> <span class="o">=</span> <span class="n">message_to_safe_html</span><span class="p">(</span><span class="n">Message</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="s2">"discord"</span><span class="p">,</span> <span class="n">content</span><span class="o">=</span><span class="s2">"**Ready** ||soon||"</span><span class="p">))</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">message_to_safe_html</span></code> renders <code class="docutils literal notranslate"><span class="pre">message.content</span></code>, which is what backends send, and ignores <code class="docutils literal notranslate"><span class="pre">formatted_content</span></code>.</p>
+</section>
 <section id="add-embeds-and-interactive-components">
 <h2>Add embeds and interactive components<a class="headerlink" href="#add-embeds-and-interactive-components" title="Link to this heading">¶</a></h2>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chatom</span><span class="w"> </span><span class="kn">import</span> <span class="n">FormattedMessage</span>
@@ -437,6 +453,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#convert-existing-markdown">Convert existing Markdown</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#show-a-message-in-a-web-page">Show a message in a web page</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#add-embeds-and-interactive-components">Add embeds and interactive components</a>
