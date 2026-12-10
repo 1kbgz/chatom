@@ -662,11 +662,21 @@ window.runMermaid = runMermaid;</script>
   <h1>Source code for chatom.zulip.message</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""Zulip-specific message model."""</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">..base</span><span class="w"> </span><span class="kn">import</span> <span class="n">Field</span><span class="p">,</span> <span class="n">Message</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"ZulipMessage"</span><span class="p">,)</span>
+
+<span class="c1"># Zulip's "Quote and reply" starts the reply with a silent mention of the quoted</span>
+<span class="c1"># author, a link to the message ending /near/&lt;id&gt;, and a fenced quote block. The</span>
+<span class="c1"># link text is translated, so only the structure is matched.</span>
+<span class="n">QUOTE_AND_REPLY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"@_\*\*(?P&lt;name&gt;[^*|\n]+)(?:\|(?P&lt;user_id&gt;\d+))?\*\* \[[^\]\n]*\]\((?P&lt;link&gt;[^)\s]*)\):\n"</span>
+    <span class="sa">r</span><span class="s2">"(?P&lt;fence&gt;`{3,}|~{3,})quote\n(?P&lt;quote&gt;.*?)\n(?P=fence)[ \t]*(?:\n|$)"</span><span class="p">,</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">DOTALL</span><span class="p">,</span>
+<span class="p">)</span>
 
 
 <div class="viewcode-block" id="ZulipMessage">
@@ -684,7 +694,17 @@ window.runMermaid = runMermaid;</script>
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">subject</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Legacy Zulip name for topic."""</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">topic</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">topic</span>
+
+<div class="viewcode-block" id="ZulipMessage.split_reply_quote">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.zulip.message.ZulipMessage.split_reply_quote">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">split_reply_quote</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Separate a "Quote and reply" message's text from its leading quote block."""</span>
+        <span class="n">match</span> <span class="o">=</span> <span class="n">QUOTE_AND_REPLY</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">match</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">text</span><span class="p">,</span> <span class="s2">""</span>
+        <span class="k">return</span> <span class="n">text</span><span class="p">[</span><span class="n">match</span><span class="o">.</span><span class="n">end</span><span class="p">()</span> <span class="p">:]</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span></div>
+</div>
 
 </pre></div>
 

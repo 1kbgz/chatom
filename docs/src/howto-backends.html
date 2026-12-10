@@ -271,6 +271,9 @@
   <li class="fd-toc-item" data-depth="1">
     <a href="#reply-and-work-with-threads">Reply and work with threads</a>
   </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#find-what-a-message-replies-to">Find what a message replies to</a>
+  </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#edit-delete-and-react">Edit, delete, and react</a>
   </li>
@@ -462,6 +465,18 @@ set is translated and anything else has to arrive as the character or as an
 </pre></div>
 </div>
 <p>Use <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.BackendBase.create_thread()</span></code> for platforms where a thread is a named object and <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.BackendBase.read_thread()</span></code> to iterate its messages.</p>
+<section id="find-what-a-message-replies-to">
+<h3>Find what a message replies to<a class="headerlink" href="#find-what-a-message-replies-to" title="Link to this heading">¶</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">replied</span> <span class="o">=</span> <span class="k">await</span> <span class="n">backend</span><span class="o">.</span><span class="n">fetch_replied_message</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">replied</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">replied</span><span class="o">.</span><span class="n">author_id</span><span class="p">,</span> <span class="n">replied</span><span class="o">.</span><span class="n">content</span><span class="p">)</span>
+
+<span class="n">text</span><span class="p">,</span> <span class="n">quote</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">split_reply_quote</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">fetch_replied_message</span></code> returns <code class="docutils literal notranslate"><span class="pre">message.reply_to</span></code> when the platform sent the replied-to message with the reply: Symphony, Zulip, Telegram, Discord, and Matrix replies that include a fallback quote. Slack sends a thread reply without its root, so the Slack backend reads the root with <code class="docutils literal notranslate"><span class="pre">conversations.replies</span></code>. Matrix looks a reply without a fallback up in the room’s loaded timeline.</p>
+<p>Symphony, Zulip’s “Quote and reply”, and some Matrix clients also put the quoted message at the start of the reply’s text. <code class="docutils literal notranslate"><span class="pre">split_reply_quote</span></code> returns the author’s text and that quote separately; it returns the text unchanged on other platforms. Symphony’s text and quote come back as plain text, since the quote ends at a rule of em dashes rather than at a tag. The split does not depend on the language of the quote’s header.</p>
+</section>
 </section>
 <section id="edit-delete-and-react">
 <h2>Edit, delete, and react<a class="headerlink" href="#edit-delete-and-react" title="Link to this heading">¶</a></h2>
@@ -614,6 +629,9 @@ set is translated and anything else has to arrive as the character or as an
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#reply-and-work-with-threads">Reply and work with threads</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#find-what-a-message-replies-to">Find what a message replies to</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#edit-delete-and-react">Edit, delete, and react</a>

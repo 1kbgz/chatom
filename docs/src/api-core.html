@@ -707,6 +707,9 @@
     <a href="#chatom.base.message.Message.is_reply">Message.is_reply</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.base.message.Message.split_reply_quote">Message.split_reply_quote()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.base.message.Message.has_attachments">Message.has_attachments</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
@@ -2156,6 +2159,9 @@
     <a href="#chatom.backend.backend.BackendBase.read_messages">BackendBase.read_messages()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.backend.backend.BackendBase.fetch_replied_message">BackendBase.fetch_replied_message()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.read_thread">BackendBase.read_thread()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
@@ -3572,6 +3578,27 @@ This maps to different concepts on different platforms:
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>bool</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="chatom.base.message.Message.split_reply_quote">
+<span class="sig-name descname"><span class="pre">split_reply_quote</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chatom/base/message.html#Message.split_reply_quote"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.base.message.Message.split_reply_quote" title="Link to this definition">¶</a></dt>
+<dd><p>Separate what the author wrote from the quote a platform puts before a reply.</p>
+<p>Symphony, Zulip, and some Matrix clients put the replied-to message in
+the reply’s own text. Other platforms keep it out of the text, so the
+default returns <code class="docutils literal notranslate"><span class="pre">text</span></code> unchanged.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>text</strong> – This message’s text, as plain text or the platform’s markup.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The author’s text and the quote, which is empty
+when <code class="docutils literal notranslate"><span class="pre">text</span></code> has none.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>tuple[str, str]</p>
 </dd>
 </dl>
 </dd></dl>
@@ -8683,6 +8710,26 @@ easier iteration.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="chatom.backend.backend.BackendBase.fetch_replied_message">
+<em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">fetch_replied_message</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">message</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chatom.base.message.Message" title="chatom.base.message.Message"><span class="pre">Message</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.base.message.Message" title="chatom.base.message.Message"><span class="pre">Message</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/backend/backend.html#BackendBase.fetch_replied_message"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.backend.backend.BackendBase.fetch_replied_message" title="Link to this definition">¶</a></dt>
+<dd><p>Return the message that <code class="docutils literal notranslate"><span class="pre">message</span></code> replies to, with its content when available.</p>
+<p>Backends fill <code class="xref py py-attr docutils literal notranslate"><span class="pre">Message.reply_to</span></code> from what the platform sends with a
+reply. Backends that must ask the platform for the replied-to message
+override this.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>message</strong> – A message received from this backend.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The replied-to message, or None if <code class="docutils literal notranslate"><span class="pre">message</span></code> is not a reply.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#chatom.base.message.Message" title="chatom.base.message.Message">Message</a> | None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="chatom.backend.backend.BackendBase.read_thread">
 <em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">read_thread</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">channel</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#chatom.base.channel.Channel" title="chatom.base.channel.Channel"><span class="pre">Channel</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">thread_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">100</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">AsyncIterator</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chatom.base.message.Message" title="chatom.base.message.Message"><span class="pre">Message</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chatom/backend/backend.html#BackendBase.read_thread"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.backend.backend.BackendBase.read_thread" title="Link to this definition">¶</a></dt>
 <dd><p>Read messages from a thread.</p>
@@ -9842,6 +9889,9 @@ to dynamically wrap any async method on the backend.</p>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.base.message.Message.is_reply">Message.is_reply</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.base.message.Message.split_reply_quote">Message.split_reply_quote()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.base.message.Message.has_attachments">Message.has_attachments</a>
@@ -11291,6 +11341,9 @@ to dynamically wrap any async method on the backend.</p>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.read_messages">BackendBase.read_messages()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.backend.backend.BackendBase.fetch_replied_message">BackendBase.fetch_replied_message()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.read_thread">BackendBase.read_thread()</a>

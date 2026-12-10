@@ -1250,6 +1250,21 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">messages</span><span class="p">[:</span><span class="n">limit</span><span class="p">]</span></div>
 
 
+<div class="viewcode-block" id="SlackBackend.fetch_replied_message">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.slack.backend.SlackBackend.fetch_replied_message">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">fetch_replied_message</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Message</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the root of the thread that a thread reply is in.</span>
+
+<span class="sd">        Slack sends a thread reply without its root, so this reads the root with</span>
+<span class="sd">        ``conversations.replies``, which needs the conversation's history scope.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">message</span><span class="o">.</span><span class="n">reply_to</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">message</span><span class="o">.</span><span class="n">thread_id</span> <span class="ow">or</span> <span class="n">message</span><span class="o">.</span><span class="n">thread_id</span> <span class="o">==</span> <span class="n">message</span><span class="o">.</span><span class="n">id</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">message</span><span class="o">.</span><span class="n">reply_to</span>
+        <span class="k">async</span> <span class="k">for</span> <span class="n">root</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">read_thread</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">channel_id</span><span class="p">,</span> <span class="n">message</span><span class="o">.</span><span class="n">thread_id</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">root</span>
+        <span class="k">return</span> <span class="kc">None</span></div>
+
+
 <div class="viewcode-block" id="SlackBackend.read_thread">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.slack.backend.SlackBackend.read_thread">[docs]</a>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">read_thread</span><span class="p">(</span>

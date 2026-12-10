@@ -685,6 +685,11 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"SymphonyMessageFormat"</span><span class="p">,</span>
 <span class="p">)</span>
 
+<span class="c1"># Symphony separates a reply's quote of the original message from the new text</span>
+<span class="c1"># with a rule of em dashes. The quote's header ("In reply to:" and the author) is</span>
+<span class="c1"># in the reader's language, so the rule is what marks where the quote ends.</span>
+<span class="n">_REPLY_RULE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="s2">"</span><span class="se">\u2014</span><span class="si">{11}</span><span class="s2">"</span><span class="p">)</span>
+
 
 <div class="viewcode-block" id="SymphonyMessageFormat">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.symphony.message.SymphonyMessageFormat">[docs]</a>
@@ -894,6 +899,29 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">rendered_content</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Get the rendered content, preferring PresentationML."""</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">presentation_ml</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">message_ml</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">content</span>
+
+<div class="viewcode-block" id="SymphonyMessage.split_reply_quote">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.symphony.message.SymphonyMessage.split_reply_quote">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">split_reply_quote</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Separate a reply's text from the quote of the message it replies to.</span>
+
+<span class="sd">        Applies only to a message with a reply :attr:`reference`. The split is at</span>
+<span class="sd">        the last rule, so a quoted reply's own quote stays in the quote.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            text: The message's MessageML or PresentationML, or its plain text.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            tuple[str, str]: The author's text and the quote, as plain text.</span>
+<span class="sd">            Without a quote, ``text`` is returned unchanged.</span>
+<span class="sd">        """</span>
+        <span class="n">rules</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">_REPLY_RULE</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">))</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">rules</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">text</span><span class="p">,</span> <span class="s2">""</span>
+        <span class="n">text</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_parse_symphony_content</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+        <span class="n">rules</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">_REPLY_RULE</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">text</span><span class="p">[</span><span class="n">rules</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">end</span><span class="p">()</span> <span class="p">:]</span><span class="o">.</span><span class="n">strip</span><span class="p">(),</span> <span class="n">text</span><span class="p">[:</span> <span class="n">rules</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">start</span><span class="p">()]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span></div>
+
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_parse_symphony_content</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Parse Symphony MessageML/PresentationML and extract plain text.</span>

@@ -975,6 +975,25 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">message_type</span> <span class="o">==</span> <span class="n">MessageType</span><span class="o">.</span><span class="n">REPLY</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">reference</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">reply_to</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 
+<div class="viewcode-block" id="Message.split_reply_quote">
+<a class="viewcode-back" href="../../../docs/src/api-core.html#chatom.base.message.Message.split_reply_quote">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">split_reply_quote</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Separate what the author wrote from the quote a platform puts before a reply.</span>
+
+<span class="sd">        Symphony, Zulip, and some Matrix clients put the replied-to message in</span>
+<span class="sd">        the reply's own text. Other platforms keep it out of the text, so the</span>
+<span class="sd">        default returns ``text`` unchanged.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            text: This message's text, as plain text or the platform's markup.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            tuple[str, str]: The author's text and the quote, which is empty</span>
+<span class="sd">            when ``text`` has none.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="n">text</span><span class="p">,</span> <span class="s2">""</span></div>
+
+
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">has_attachments</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Check if message has any attachments.</span>

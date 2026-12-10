@@ -2349,6 +2349,24 @@ window.runMermaid = runMermaid;</script>
             <span class="k">yield</span> <span class="n">message</span></div>
 
 
+<div class="viewcode-block" id="BackendBase.fetch_replied_message">
+<a class="viewcode-back" href="../../../docs/src/api-core.html#chatom.backend.backend.BackendBase.fetch_replied_message">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">fetch_replied_message</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">Message</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Message</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the message that ``message`` replies to, with its content when available.</span>
+
+<span class="sd">        Backends fill :attr:`Message.reply_to` from what the platform sends with a</span>
+<span class="sd">        reply. Backends that must ask the platform for the replied-to message</span>
+<span class="sd">        override this.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            message: A message received from this backend.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Message | None: The replied-to message, or None if ``message`` is not a reply.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="n">message</span><span class="o">.</span><span class="n">reply_to</span></div>
+
+
 <div class="viewcode-block" id="BackendBase.read_thread">
 <a class="viewcode-back" href="../../../docs/src/api-core.html#chatom.backend.backend.BackendBase.read_thread">[docs]</a>
     <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">read_thread</span><span class="p">(</span>
