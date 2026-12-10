@@ -11,7 +11,8 @@ pytest.importorskip("csp")
 
 import csp
 
-from chatom.base import Channel, Emoji, Interaction, Message, ReactionEvent, ReactionEventType, User
+from chatom.backend import BackendSessionError
+from chatom.base import Attachment, Channel, Emoji, Interaction, Message, ReactionEvent, ReactionEventType, User
 from chatom.csp import BackendAdapter, BackendRunner, interaction_reader
 from chatom.csp.nodes import MessageReaderPushAdapterImpl, _send_messages_thread, _set_presence_thread
 
@@ -271,6 +272,58 @@ def test_subscribe_events_splits_one_stream_into_messages_and_reactions():
     assert reactions == ["+1"]
     assert opened == [{"channel": None, "skip_own": True, "skip_history": False}]
     assert config.connects == 1
+
+
+def test_writer_reports_failed_sends_and_survives_a_failing_callback():
+    config = CountingConfig()
+
+    class LostBackend(CountingBackend):
+        async def send_message(self, channel: str, content: str, **kwargs) -> Message:
+            if content.startswith("bad"):
+                raise BackendSessionError("session lost")
+            return await super().send_message(channel, content, **kwargs)
+
+        async def upload_file(self, channel: str, **kwargs) -> Message:
+            raise BackendSessionError("upload session lost")
+
+    failures: list[tuple[str, str]] = []
+
+    def on_error(message: Message, error: Exception) -> None:
+        failures.append((message.content, str(error)))
+        if message.content == "bad, then a broken callback":
+            raise RuntimeError("callback bug")
+
+    queue: Queue = Queue()
+    queue.put(Message(channel=Channel(id="c"), content="bad"))
+    queue.put(Message(channel=Channel(id="c"), content="bad, then a broken callback"))
+    queue.put(Message(channel=Channel(id="c"), content="with file", attachments=[Attachment(filename="a.txt", data=b"x")]))
+    queue.put(Message(channel=Channel(id="c"), content="good"))
+    queue.put(None)
+
+    _send_messages_thread(queue, LostBackend(config), on_error=on_error)
+
+    assert failures == [("bad", "session lost"), ("bad, then a broken callback", "session lost"), ("with file", "upload session lost")]
+    assert config.sent == ["with file", "good"]
+
+
+def test_adapter_publish_passes_the_error_callback():
+    config = CountingConfig()
+
+    class LostBackend(CountingBackend):
+        async def send_message(self, channel: str, content: str, **kwargs) -> Message:
+            raise BackendSessionError("session lost")
+
+    adapter = BackendAdapter(LostBackend(config))
+    failures: list[str] = []
+    adapter.set_error_callback(lambda message, error: failures.append(f"{message.content}: {error}"))
+
+    @csp.graph
+    def graph():
+        adapter.publish(csp.const(Message(channel=Channel(id="c"), content="hi")))
+
+    csp.run(graph, starttime=datetime.now(UTC), endtime=timedelta(seconds=0.5), realtime=True)
+
+    assert failures == ["hi: session lost"]
 
 
 def test_writer_keeps_sending_after_a_failed_message():

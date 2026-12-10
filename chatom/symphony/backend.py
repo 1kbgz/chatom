@@ -20,7 +20,7 @@ from urllib.request import Request, urlopen
 
 from pydantic import Field, model_validator
 
-from ..backend import AttachmentDownloadLimitError, BackendBase
+from ..backend import AttachmentDownloadLimitError, BackendBase, BackendSessionError
 from ..base import (
     SYMPHONY_CAPABILITIES,
     Attachment,
@@ -107,6 +107,25 @@ def _message_identifiers(message: Any) -> tuple[str, str] | None:
     if not stream_id or not message_id:
         return None
     return stream_id, message_id
+
+
+# Symphony errors after which the bot's session no longer works until it signs in
+# again. The BDK signs in again only after a 401; the agent can instead answer 400
+# "Failed to lookup user" for every message with a mention.
+_SESSION_ERRORS = ("Failed to lookup user", "Can't retrieve session")
+
+
+def _is_session_error(error: Exception) -> bool:
+    status = getattr(error, "status", None)
+    body = str(getattr(error, "body", "") or "")
+    return status == 401 or (status == 400 and any(marker in body for marker in _SESSION_ERRORS))
+
+
+_LOOKUP_FAILED = re.compile(r'Failed to lookup user \\?"(\d+)')
+
+
+def _error_text(error: Exception) -> str:
+    return f"{getattr(error, 'status', '')} {getattr(error, 'body', '') or error}".strip()[:300]
 
 
 def _symphony_attachments(attachments_info: Any, stream_id: str, message_id: str) -> list[Attachment]:
@@ -882,8 +901,6 @@ class SymphonyBackend(BackendBase):
         channel_id = await self._resolve_channel_id(channel)
 
         try:
-            message_service = self._bdk.messages()
-
             # Ensure content is wrapped in messageML tags
             if not content.strip().startswith("<messageML>"):
                 content = f"<messageML>{content}</messageML>"
@@ -892,7 +909,7 @@ class SymphonyBackend(BackendBase):
             data = kwargs.get("data")
             attachments = kwargs.get("attachments")
 
-            result = await message_service.send_message(
+            result = await self._send_bdk_message(
                 stream_id=channel_id,
                 message=content,
                 data=data,
@@ -907,8 +924,56 @@ class SymphonyBackend(BackendBase):
                 channel=SymphonyChannel(id=channel_id),
             )
 
+        except BackendSessionError:
+            raise
         except Exception as e:
             raise RuntimeError(f"Failed to send message: {e}") from e
+
+    async def _send_bdk_message(self, *args: Any, **kwargs: Any) -> Any:
+        """Send through the BDK message service, signing in again once if the session stopped working.
+
+        Raises:
+            BackendSessionError: If signing in again fails, or the send still fails
+                with a session error afterwards.
+        """
+        messages = self._bdk.messages()
+        try:
+            return await messages.send_message(*args, **kwargs)
+        except Exception as error:
+            if not _is_session_error(error):
+                raise
+            failure = error
+        log.warning("Symphony send failed with a session error, signing in again: %s", _error_text(failure))
+        try:
+            await self._bdk.bot_session().refresh()
+        except Exception as error:
+            raise BackendSessionError(f"Symphony sign-in failed after a session error: {_error_text(failure)}") from error
+        for attachment in kwargs.get("attachment") or []:
+            if hasattr(attachment, "seek"):
+                attachment.seek(0)
+        try:
+            return await messages.send_message(*args, **kwargs)
+        except Exception as error:
+            if _is_session_error(error) and await self._session_lost(error):
+                raise BackendSessionError(f"Symphony send still failing after signing in again: {_error_text(error)}") from error
+            raise
+
+    async def _session_lost(self, error: Exception) -> bool:
+        """Whether a session error that outlasted signing in again means the session is lost.
+
+        The agent answers "Failed to lookup user" both when the session is lost and
+        when a mention names a user who does not exist or is deactivated, so the pod
+        is asked whether the user is active.
+        """
+        match = _LOOKUP_FAILED.search(str(getattr(error, "body", "") or ""))
+        if match is None:
+            return True
+        try:
+            found = await self._bdk.users().list_users_by_ids([int(match[1])], active=True)
+        except Exception:  # noqa: BLE001
+            return True
+        users = found.get("users", []) if isinstance(found, dict) else getattr(found, "users", None) or []
+        return bool(users)
 
     async def upload_file(
         self,
@@ -953,7 +1018,6 @@ class SymphonyBackend(BackendBase):
             os.write(fd, data)
             os.close(fd)
 
-            message_service = self._bdk.messages()
             body = content or title or filename
             if not body.strip().startswith("<messageML>"):
                 body = f"<messageML>{body}</messageML>"
@@ -964,7 +1028,7 @@ class SymphonyBackend(BackendBase):
 
             attachment = await asyncio.to_thread(open, tmp_path, "rb")
             try:
-                result = await message_service.send_message(
+                result = await self._send_bdk_message(
                     stream_id=channel_id,
                     message=body,
                     attachment=[attachment],
@@ -979,6 +1043,8 @@ class SymphonyBackend(BackendBase):
                 author=SymphonyUser(id=str(self._bot_user_id_int)) if self._bot_user_id_int else None,
                 channel=SymphonyChannel(id=channel_id),
             )
+        except BackendSessionError:
+            raise
         except Exception as e:
             log.warning(
                 "Symphony upload failed filename=%r content_type=%r size=%d status=%r error_type=%s",
@@ -1188,8 +1254,6 @@ class SymphonyBackend(BackendBase):
         dest_channel_id = await self._resolve_channel_id(to_channel)
 
         try:
-            message_service = self._bdk.messages()
-
             # Build the forwarded message content in MessageML
             # Styled to resemble Symphony's native forwarded message UI
             content_parts = []
@@ -1241,7 +1305,7 @@ class SymphonyBackend(BackendBase):
             forwarded_content = "<messageML>" + "".join(content_parts) + "</messageML>"
 
             # Send the forwarded message
-            result = await message_service.send_message(
+            result = await self._send_bdk_message(
                 dest_channel_id,
                 forwarded_content,
             )
@@ -1260,6 +1324,8 @@ class SymphonyBackend(BackendBase):
 
             return forwarded_msg
 
+        except BackendSessionError:
+            raise
         except Exception as e:
             raise RuntimeError(f"Failed to forward message: {e}") from e
 

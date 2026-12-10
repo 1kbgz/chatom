@@ -65,6 +65,14 @@ class AttachmentDownloadLimitError(ValueError):
         super().__init__(message)
 
 
+class BackendSessionError(ConnectionError):
+    """Raised when a backend's session stopped working and signing in again did not restore it.
+
+    The connection cannot recover in this process; restarting the bot gives it a
+    new one.
+    """
+
+
 def _validate_max_bytes(max_bytes: int | None) -> None:
     if max_bytes is not None and max_bytes <= 0:
         raise ValueError("max_bytes must be a positive integer")
