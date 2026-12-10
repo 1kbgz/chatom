@@ -174,6 +174,20 @@ thread_reply = await backend.reply_in_thread(parent, "Following up in the thread
 
 Use {meth}`chatom.BackendBase.create_thread` for platforms where a thread is a named object and {meth}`chatom.BackendBase.read_thread` to iterate its messages.
 
+### Find what a message replies to
+
+```python
+replied = await backend.fetch_replied_message(message)
+if replied is not None:
+    print(replied.author_id, replied.content)
+
+text, quote = message.split_reply_quote(message.content)
+```
+
+`fetch_replied_message` returns `message.reply_to` when the platform sent the replied-to message with the reply: Symphony, Zulip, Telegram, Discord, and Matrix replies that include a fallback quote. Slack sends a thread reply without its root, so the Slack backend reads the root with `conversations.replies`. Matrix looks a reply without a fallback up in the room's loaded timeline.
+
+Symphony, Zulip's "Quote and reply", and some Matrix clients also put the quoted message at the start of the reply's text. `split_reply_quote` returns the author's text and that quote separately; it returns the text unchanged on other platforms. Symphony's text and quote come back as plain text, since the quote ends at a rule of em dashes rather than at a tag. The split does not depend on the language of the quote's header.
+
 ## Edit, delete, and react
 
 ```python

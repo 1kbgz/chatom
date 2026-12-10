@@ -305,6 +305,22 @@ class Message(Identifiable):
         """
         return self.message_type == MessageType.REPLY or self.reference is not None or self.reply_to is not None
 
+    def split_reply_quote(self, text: str) -> tuple[str, str]:
+        """Separate what the author wrote from the quote a platform puts before a reply.
+
+        Symphony, Zulip, and some Matrix clients put the replied-to message in
+        the reply's own text. Other platforms keep it out of the text, so the
+        default returns ``text`` unchanged.
+
+        Args:
+            text: This message's text, as plain text or the platform's markup.
+
+        Returns:
+            tuple[str, str]: The author's text and the quote, which is empty
+            when ``text`` has none.
+        """
+        return text, ""
+
     @property
     def has_attachments(self) -> bool:
         """Check if message has any attachments.

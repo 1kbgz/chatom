@@ -8,8 +8,8 @@ import pytest
 
 sdk = pytest.importorskip("matrix_sdk_python")
 
-from chatom.base import ReactionEventType
-from chatom.matrix import MatrixBackend, MatrixConfig
+from chatom.base import MessageReference, ReactionEventType
+from chatom.matrix import MatrixBackend, MatrixChannel, MatrixConfig, MatrixMessage
 from chatom.matrix.backend import _apply_diff
 
 BOT = "@bot:example.org"
@@ -418,6 +418,23 @@ async def test_stream_messages_ignores_reactions(client, tmp_path):
     await settle()
 
     assert [message.id for message in received] == ["$new"]
+    await backend.disconnect()
+
+
+@pytest.mark.asyncio
+async def test_replied_message_without_fallback_comes_from_the_timeline(client, tmp_path):
+    backend = backend_for(tmp_path, password="pw")
+    await backend.connect()
+    timeline = client.get_room(ROOM).timeline_obj
+    timeline.listener.on_update([sdk.TimelineDiff.RESET(values=[item("$parent", body="original", timestamp=0)])])
+    await settle()
+    reply = MatrixMessage(id="$reply", reference=MessageReference(message_id="$parent", channel_id=ROOM), channel=MatrixChannel(id=ROOM))
+    missing = MatrixMessage(id="$other", reference=MessageReference(message_id="$gone", channel_id=ROOM), channel=MatrixChannel(id=ROOM))
+
+    replied = await backend.fetch_replied_message(reply)
+
+    assert (replied.id, replied.content, replied.author_id) == ("$parent", "original", "@alice:example.org")
+    assert await backend.fetch_replied_message(missing) is None
     await backend.disconnect()
 
 

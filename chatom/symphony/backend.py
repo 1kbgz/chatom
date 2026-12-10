@@ -31,6 +31,7 @@ from ..base import (
     Emoji,
     Image,
     Message,
+    MessageReference,
     MessageType,
     Presence,
     PresenceStatus as BasePresenceStatus,
@@ -97,6 +98,11 @@ PRESENCE_MAP = {
     "off_work": "OFF_WORK",
     "offline": "OFF_WORK",
 }
+# Symphony errors after which the bot's session no longer works until it signs in
+# again. The BDK signs in again only after a 401; the agent can instead answer 400
+# "Failed to lookup user" for every message with a mention.
+_SESSION_ERRORS = ("Failed to lookup user", "Can't retrieve session")
+_LOOKUP_FAILED = re.compile(r'Failed to lookup user \\?"(\d+)')
 
 
 def _message_identifiers(message: Any) -> tuple[str, str] | None:
@@ -109,19 +115,22 @@ def _message_identifiers(message: Any) -> tuple[str, str] | None:
     return stream_id, message_id
 
 
-# Symphony errors after which the bot's session no longer works until it signs in
-# again. The BDK signs in again only after a 401; the agent can instead answer 400
-# "Failed to lookup user" for every message with a mention.
-_SESSION_ERRORS = ("Failed to lookup user", "Can't retrieve session")
+def _attach_reply(message: SymphonyMessage, parent_id: str | None) -> SymphonyMessage:
+    """Record what a received message replies to, from Symphony's parent ID and quote.
+
+    Symphony also sets the parent ID on a forwarded message, which has no quote.
+    """
+    if parent_id:
+        message.reference = MessageReference(message_id=parent_id, channel_id=message.channel_id)
+        _, quote = message.split_reply_quote(message.content)
+        message.reply_to = SymphonyMessage(id=parent_id, channel=message.channel, content=quote)
+    return message
 
 
 def _is_session_error(error: Exception) -> bool:
     status = getattr(error, "status", None)
     body = str(getattr(error, "body", "") or "")
     return status == 401 or (status == 400 and any(marker in body for marker in _SESSION_ERRORS))
-
-
-_LOOKUP_FAILED = re.compile(r'Failed to lookup user \\?"(\d+)')
 
 
 def _error_text(error: Exception) -> str:
@@ -784,17 +793,20 @@ class SymphonyBackend(BackendBase):
                     handle=username,
                 )
             messages.append(
-                SymphonyMessage(
-                    id=msg.message_id,
-                    content=msg.message,
-                    created_at=datetime.fromtimestamp(msg.timestamp / 1000, tz=UTC),
-                    author=author,
-                    channel=SymphonyChannel(id=channel_id),
-                    data=data,
-                    mentions=[
-                        self.users.get_by_id(str(uid)) or SymphonyUser(id=str(uid)) for uid in SymphonyMessage.extract_mentions_from_data(data)
-                    ],
-                    attachments=_symphony_attachments(getattr(msg, "attachments", None), channel_id, msg.message_id),
+                _attach_reply(
+                    SymphonyMessage(
+                        id=msg.message_id,
+                        content=msg.message,
+                        created_at=datetime.fromtimestamp(msg.timestamp / 1000, tz=UTC),
+                        author=author,
+                        channel=SymphonyChannel(id=channel_id),
+                        data=data,
+                        mentions=[
+                            self.users.get_by_id(str(uid)) or SymphonyUser(id=str(uid)) for uid in SymphonyMessage.extract_mentions_from_data(data)
+                        ],
+                        attachments=_symphony_attachments(getattr(msg, "attachments", None), channel_id, msg.message_id),
+                    ),
+                    getattr(msg, "parent_message_id", None),
                 )
             )
         return messages
@@ -1941,7 +1953,7 @@ class SymphonyBackend(BackendBase):
                     self._backend.users.add(user)
                     symphony_msg.author = user
 
-                await self._queue.put(symphony_msg)
+                await self._queue.put(_attach_reply(symphony_msg, getattr(msg, "parent_message_id", None)))
 
         # Set up the datafeed
         datafeed_loop = self._bdk.datafeed()

@@ -25,3 +25,17 @@ class MatrixMessage(Message):
     def room_id(self) -> str:
         """Return containing room ID."""
         return self.channel.id if self.channel else ""
+
+    def split_reply_quote(self, text: str) -> tuple[str, str]:
+        """Separate a reply's text from the fallback quote some clients put before it.
+
+        The fallback is the run of ``>`` lines that opens a reply's ``body``,
+        followed by a blank line. Only a reply, one with a :attr:`reference`, is split.
+        """
+        lines = text.split("\n")
+        quoted = 0
+        while self.reference is not None and quoted < len(lines) and lines[quoted].startswith(">"):
+            quoted += 1
+        if not quoted or (quoted < len(lines) and lines[quoted].strip()):
+            return text, ""
+        return "\n".join(lines[quoted:]).strip(), "\n".join(lines[:quoted])

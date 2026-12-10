@@ -23,6 +23,11 @@ __all__ = (
     "SymphonyMessageFormat",
 )
 
+# Symphony separates a reply's quote of the original message from the new text
+# with a rule of em dashes. The quote's header ("In reply to:" and the author) is
+# in the reader's language, so the rule is what marks where the quote ends.
+_REPLY_RULE = re.compile("\u2014{11}")
+
 
 class SymphonyMessageFormat(str, Enum):
     """Symphony message format types."""
@@ -221,6 +226,26 @@ class SymphonyMessage(Message):
     def rendered_content(self) -> str:
         """Get the rendered content, preferring PresentationML."""
         return self.presentation_ml or self.message_ml or self.content
+
+    def split_reply_quote(self, text: str) -> tuple[str, str]:
+        """Separate a reply's text from the quote of the message it replies to.
+
+        Applies only to a message with a reply :attr:`reference`. The split is at
+        the last rule, so a quoted reply's own quote stays in the quote.
+
+        Args:
+            text: The message's MessageML or PresentationML, or its plain text.
+
+        Returns:
+            tuple[str, str]: The author's text and the quote, as plain text.
+            Without a quote, ``text`` is returned unchanged.
+        """
+        rules = list(_REPLY_RULE.finditer(text)) if self.reference is not None else []
+        if not rules:
+            return text, ""
+        text = self._parse_symphony_content(text)
+        rules = list(_REPLY_RULE.finditer(text))
+        return text[rules[-1].end() :].strip(), text[: rules[-1].start()].strip()
 
     def _parse_symphony_content(self, content: str) -> str:
         """Parse Symphony MessageML/PresentationML and extract plain text.
