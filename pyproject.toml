@@ -12,7 +12,7 @@ authors = [
 description = "Minimum viable chat components"
 readme = "README.md"
 license = { text = "Apache-2.0" }
-version = "0.2.15"
+version = "0.2.16"
 requires-python = ">=3.11"
 keywords = [
     "chat",
@@ -115,7 +115,7 @@ Repository = "https://github.com/1kbgz/chatom"
 Homepage = "https://github.com/1kbgz/chatom"
 
 [tool.bumpversion]
-current_version = "0.2.15"
+current_version = "0.2.16"
 commit = true
 tag = true
 commit_args = "-s"
