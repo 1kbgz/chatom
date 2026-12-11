@@ -11,8 +11,8 @@ from pydantic import Field
 
 from ..backend import AttachmentDownloadLimitError, BackendBase
 from ..base import (
+    TELEGRAM_CAPABILITIES,
     BackendCapabilities,
-    Capability,
     Channel,
     Emoji,
     Message,
@@ -34,26 +34,6 @@ from .user import TelegramUser
 __all__ = ("TelegramBackend",)
 
 _log = getLogger(__name__)
-
-
-# Telegram capabilities
-TELEGRAM_CAPABILITIES = BackendCapabilities(
-    capabilities=frozenset(
-        {
-            Capability.PLAINTEXT,
-            Capability.MARKDOWN,
-            Capability.HTML,
-            Capability.CODE_BLOCKS,
-            Capability.IMAGES,
-            Capability.FILES,
-            Capability.VIDEOS,
-            Capability.AUDIO,
-            Capability.REPLIES,
-            Capability.USER_MENTIONS,
-            Capability.EMOJI_REACTIONS,
-        }
-    )
-)
 
 
 def _telegram_emoji(reaction: Any) -> Emoji:
