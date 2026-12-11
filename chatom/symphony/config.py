@@ -34,7 +34,7 @@ async def find_room_id(stream_service: Any, name: str) -> str | None:
 
     matches = [
         room.room_system_info.id
-        async for room in stream_service.search_all_rooms(V2RoomSearchCriteria(query=name), chunk_size=100)
+        async for room in await stream_service.search_all_rooms(V2RoomSearchCriteria(query=name), chunk_size=100)
         if room.room_attributes and room.room_system_info and room.room_attributes.name == name
     ]
     if len(matches) > 1:
