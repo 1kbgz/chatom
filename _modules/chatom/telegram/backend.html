@@ -673,8 +673,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">..backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">AttachmentDownloadLimitError</span><span class="p">,</span> <span class="n">BackendBase</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..base</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">TELEGRAM_CAPABILITIES</span><span class="p">,</span>
     <span class="n">BackendCapabilities</span><span class="p">,</span>
-    <span class="n">Capability</span><span class="p">,</span>
     <span class="n">Channel</span><span class="p">,</span>
     <span class="n">Emoji</span><span class="p">,</span>
     <span class="n">Message</span><span class="p">,</span>
@@ -696,26 +696,6 @@ window.runMermaid = runMermaid;</script>
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"TelegramBackend"</span><span class="p">,)</span>
 
 <span class="n">_log</span> <span class="o">=</span> <span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
-
-
-<span class="c1"># Telegram capabilities</span>
-<span class="n">TELEGRAM_CAPABILITIES</span> <span class="o">=</span> <span class="n">BackendCapabilities</span><span class="p">(</span>
-    <span class="n">capabilities</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">(</span>
-        <span class="p">{</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">PLAINTEXT</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">MARKDOWN</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">HTML</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">CODE_BLOCKS</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">IMAGES</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">FILES</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">VIDEOS</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">AUDIO</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">REPLIES</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">USER_MENTIONS</span><span class="p">,</span>
-            <span class="n">Capability</span><span class="o">.</span><span class="n">EMOJI_REACTIONS</span><span class="p">,</span>
-        <span class="p">}</span>
-    <span class="p">)</span>
-<span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_telegram_emoji</span><span class="p">(</span><span class="n">reaction</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Emoji</span><span class="p">:</span>
