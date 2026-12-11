@@ -771,7 +771,8 @@ window.runMermaid = runMermaid;</script>
             <span class="k">return</span> <span class="n">ChannelType</span><span class="o">.</span><span class="n">DIRECT</span>
         <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_mpim</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">ChannelType</span><span class="o">.</span><span class="n">GROUP</span>
-        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_private</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_group</span><span class="p">:</span>
+        <span class="c1"># The base class's is_private property hides this model's is_private field on attribute access</span>
+        <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"is_private"</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_group</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">ChannelType</span><span class="o">.</span><span class="n">PRIVATE</span>
         <span class="k">elif</span> <span class="bp">self</span><span class="o">.</span><span class="n">is_channel</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">ChannelType</span><span class="o">.</span><span class="n">PUBLIC</span>

@@ -2078,6 +2078,9 @@
     <a href="#chatom.backend.backend.BackendBase.lookup_room">BackendBase.lookup_room()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.backend.backend.BackendBase.list_channels">BackendBase.list_channels()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.fetch_channel">BackendBase.fetch_channel()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
@@ -7916,6 +7919,20 @@ fits your platform (room for Symphony/Matrix, channel for Slack/Discord).</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="chatom.backend.backend.BackendBase.list_channels">
+<em class="property"><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">list_channels</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#chatom.base.channel.Channel" title="chatom.base.channel.Channel"><span class="pre">Channel</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chatom/backend/backend.html#BackendBase.list_channels"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.backend.backend.BackendBase.list_channels" title="Link to this definition">¶</a></dt>
+<dd><p>List the channels the bot is a member of.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Each channel with its id, name, and type set.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>NotImplementedError</strong> – If the backend cannot list its channels.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="chatom.backend.backend.BackendBase.fetch_channel">
 <em class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span><span class="k"><span class="pre">async</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">fetch_channel</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">identifier</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="#chatom.base.channel.Channel" title="chatom.base.channel.Channel"><span class="pre">Channel</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chatom.base.channel.Channel" title="chatom.base.channel.Channel"><span class="pre">Channel</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="reference internal" href="../../_modules/chatom/backend/backend.html#BackendBase.fetch_channel"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chatom.backend.backend.BackendBase.fetch_channel" title="Link to this definition">¶</a></dt>
 <dd><p>Fetch a channel from the backend.</p>
@@ -11260,6 +11277,9 @@ to dynamically wrap any async method on the backend.</p>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.lookup_room">BackendBase.lookup_room()</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
+    <a href="#chatom.backend.backend.BackendBase.list_channels">BackendBase.list_channels()</a>
   </li>
   <li class="fd-toc-item" data-depth="3">
     <a href="#chatom.backend.backend.BackendBase.fetch_channel">BackendBase.fetch_channel()</a>
