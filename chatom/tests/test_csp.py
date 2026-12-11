@@ -335,6 +335,22 @@ class TestSendMessagesThread:
         assert mock_backend.sent_messages[0].content == "Hello!"
         assert mock_backend.sent_messages[0].channel_id == "C123"
 
+    def test_send_passes_channel_named_without_id(self, mock_backend, monkeypatch):
+        received = []
+
+        async def send_message(self, channel, content, **kwargs):
+            received.append(channel)
+            return Message(id="sent", content=content)
+
+        monkeypatch.setattr(MockBackendForCSP, "send_message", send_message)
+        queue = Queue()
+        queue.put(Message(channel=Channel(name="chatom-test"), content="Hello!"))
+        queue.put(Message(channel=Channel(id="C123", name="general"), content="Hello!"))
+        queue.put(None)
+        _send_messages_thread(queue, mock_backend)
+        assert received[0] == Channel(name="chatom-test")
+        assert received[1] == "C123"
+
     def test_send_callback_receives_actual_platform_message_id(self, mock_backend):
         from unittest.mock import Mock
 

@@ -396,6 +396,8 @@ def message_reader(
 async def _send_one(backend: BackendBase, msg: Message, on_sent: Callable[[Message, Message], None] | None) -> None:
     """Send one message, then upload any attachments that carry binary data."""
     log.debug(f"Sending message to channel_id={msg.channel_id}")
+    # A channel given only by name goes to the backend whole, so the backend can look up its ID.
+    channel = msg.channel if msg.channel is not None and not msg.channel.id else msg.channel_id
     # Separate attachments with binary data from URL-only ones
     url_attachments = []
     upload_attachments = []
@@ -426,7 +428,7 @@ async def _send_one(backend: BackendBase, msg: Message, on_sent: Callable[[Messa
     else:
         content_to_send = msg.content
     sent = await backend.send_message(
-        channel=msg.channel_id,
+        channel=channel,
         content=content_to_send,
         **kwargs,
     )
@@ -437,7 +439,7 @@ async def _send_one(backend: BackendBase, msg: Message, on_sent: Callable[[Messa
     for att, data in upload_attachments:
         try:
             uploaded = await backend.upload_file(
-                channel=msg.channel_id,
+                channel=channel,
                 data=data,
                 filename=att.filename or "file",
                 content_type=getattr(att, "content_type", ""),
