@@ -485,6 +485,8 @@ class MatrixBackend(BackendBase):
         cached = self.users.lookup(id=id, name=name, handle=handle, email=email)
         if cached:
             return cached if isinstance(cached, MatrixUser) else MatrixUser.model_validate(cached.model_dump())
+        if not id and handle:
+            id = self._user_id_for(handle)
         if not id:
             return None
         try:
@@ -495,6 +497,16 @@ class MatrixBackend(BackendBase):
         user = MatrixUser(id=id, name=display_name, display_name=display_name, handle=id, avatar_mxc=profile.avatar_url or "")
         self.users.add(user)
         return user
+
+    def _user_id_for(self, handle: str) -> str | None:
+        """The MXID for a handle, on the bot's homeserver when the handle names none."""
+        localpart = handle.strip().removeprefix("@")
+        if not localpart or any(char.isspace() for char in localpart):
+            return None
+        if ":" in localpart:
+            return f"@{localpart}"
+        server = (self._bot_user_id or self.config.user_id or "").partition(":")[2]
+        return f"@{localpart}:{server}" if server else None
 
     async def fetch_channel(
         self,
