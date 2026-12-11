@@ -131,18 +131,25 @@ async def test_matrix_lists_joined_rooms():
 
 
 @pytest.mark.asyncio
-async def test_symphony_lists_bot_streams():
+@pytest.mark.parametrize("wrapped", [True, False], ids=["bdk-2-stream-list", "bdk-3-list"])
+async def test_symphony_lists_bot_streams(wrapped):
     pytest.importorskip("symphony.bdk")
+    from symphony.bdk.gen.pod_model.room_specific_stream_attributes import RoomSpecificStreamAttributes
+    from symphony.bdk.gen.pod_model.stream_attributes import StreamAttributes
+    from symphony.bdk.gen.pod_model.stream_list import StreamList
+    from symphony.bdk.gen.pod_model.stream_type import StreamType
+
     from chatom.symphony import SymphonyBackend, SymphonyConfig
 
     def stream(stream_id: str, kind: str, name: str | None = None):
-        room = SimpleNamespace(name=name) if name else None
-        return SimpleNamespace(id=stream_id, stream_type=SimpleNamespace(type=kind), room_attributes=room)
+        room = {"room_attributes": RoomSpecificStreamAttributes(name=name)} if name else {}
+        return StreamAttributes(id=stream_id, stream_type=StreamType(type=kind), **room)
 
     backend = SymphonyBackend(config=SymphonyConfig())
     streams = MagicMock()
-    page = [stream(f"r{n}", "ROOM", f"room {n}") for n in range(100)]
-    streams.list_streams = AsyncMock(side_effect=[page, [stream("i1", "IM"), stream("w1", "POST")]])
+    pages = [[stream(f"r{n}", "ROOM", f"room {n}") for n in range(100)], [stream("i1", "IM"), stream("w1", "POST")]]
+    # symphony-bdk-python 2.x, which the bots run, wraps each page in a StreamList that is not iterable.
+    streams.list_streams = AsyncMock(side_effect=[StreamList(page) if wrapped else page for page in pages])
     backend._bdk = MagicMock()
     backend._bdk.streams.return_value = streams
     channels = await backend.list_channels()

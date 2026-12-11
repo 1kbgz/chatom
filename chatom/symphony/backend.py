@@ -594,7 +594,9 @@ class SymphonyBackend(BackendBase):
         stream_service = self._bdk.streams()
         channels, skip, limit = [], 0, 100
         while True:
-            page = await stream_service.list_streams(StreamFilter(include_inactive_streams=False), skip=skip, limit=limit)
+            result = await stream_service.list_streams(StreamFilter(include_inactive_streams=False), skip=skip, limit=limit)
+            # symphony-bdk-python 2.x returns a StreamList wrapper with .value; 3.x returns the list.
+            page = getattr(result, "value", result) or []
             for stream in page:
                 kind = getattr(stream.stream_type, "type", "")
                 if kind not in ("ROOM", "IM", "MIM"):
