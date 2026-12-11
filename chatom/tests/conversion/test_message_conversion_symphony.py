@@ -1,5 +1,8 @@
+import json
+
 from chatom.format import MessageBuilder
 from chatom.symphony.channel import SymphonyChannel
+from chatom.symphony.message import SymphonyMessage
 from chatom.symphony.user import SymphonyUser
 
 
@@ -364,3 +367,37 @@ class TestSymphonyExtractMentionsFromData:
         )
         result = SymphonyMessage.extract_mentions_from_data(data)
         assert result == [12345]
+
+
+# As received by the dev bot on 2026-12-11.
+EMOJI = {
+    "type": "com.symphony.emoji",
+    "version": "1.0",
+    "data": {"annotation": "face_holding_back_tears", "family": "", "size": "normal", "unicode": "🥹", "isCurlyBracketEmoji": False},
+}
+CONTENT = '<div data-format="PresentationML" data-version="2.0" class="wysiwyg"><p>/echo <span class="entity" data-entity-id="0">:face_holding_back_tears:</span> </p></div>'
+
+
+class TestSymphonyEmojiEntities:
+    """An emoji arrives as an entity whose text is its shortcode."""
+
+    def test_an_emoji_entity_becomes_the_emoji(self):
+        message = SymphonyMessage(content=CONTENT, data=json.dumps({"0": EMOJI}))
+
+        assert message._parse_symphony_content(CONTENT) == "/echo 🥹"
+
+    def test_mentions_beside_an_emoji_are_unchanged(self):
+        mention = {"type": "com.symphony.user.mention", "version": "1.0", "id": [{"type": "com.symphony.user.userId", "value": "123"}]}
+        content = '<div><p><span class="entity" data-entity-id="0">@CCRT Bot</span> /echo <span class="entity" data-entity-id="1">:face_holding_back_tears:</span></p></div>'
+        message = SymphonyMessage(content=content, data=json.dumps({"0": mention, "1": EMOJI}))
+
+        assert message._parse_symphony_content(content) == "@CCRT Bot /echo 🥹"
+
+    def test_entity_data_is_used_when_given(self):
+        message = SymphonyMessage(content=CONTENT, entity_data={"0": EMOJI})
+
+        assert message._parse_symphony_content(CONTENT) == "/echo 🥹"
+
+    def test_without_entity_data_the_text_is_kept(self):
+        assert SymphonyMessage(content=CONTENT)._parse_symphony_content(CONTENT) == "/echo :face_holding_back_tears:"
+        assert SymphonyMessage(content=CONTENT, data="not json")._parse_symphony_content(CONTENT) == "/echo :face_holding_back_tears:"
