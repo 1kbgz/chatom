@@ -136,8 +136,10 @@ async def test_symphony_lists_bot_streams(wrapped):
     pytest.importorskip("symphony.bdk")
     from symphony.bdk.gen.pod_model.room_specific_stream_attributes import RoomSpecificStreamAttributes
     from symphony.bdk.gen.pod_model.stream_attributes import StreamAttributes
-    from symphony.bdk.gen.pod_model.stream_list import StreamList
     from symphony.bdk.gen.pod_model.stream_type import StreamType
+
+    # StreamList exists only in symphony-bdk-python 2.x; 3.x returns plain lists.
+    wrap = pytest.importorskip("symphony.bdk.gen.pod_model.stream_list").StreamList if wrapped else list
 
     from chatom.symphony import SymphonyBackend, SymphonyConfig
 
@@ -149,7 +151,7 @@ async def test_symphony_lists_bot_streams(wrapped):
     streams = MagicMock()
     pages = [[stream(f"r{n}", "ROOM", f"room {n}") for n in range(100)], [stream("i1", "IM"), stream("w1", "POST")]]
     # symphony-bdk-python 2.x, which the bots run, wraps each page in a StreamList that is not iterable.
-    streams.list_streams = AsyncMock(side_effect=[StreamList(page) if wrapped else page for page in pages])
+    streams.list_streams = AsyncMock(side_effect=[wrap(page) for page in pages])
     backend._bdk = MagicMock()
     backend._bdk.streams.return_value = streams
     channels = await backend.list_channels()
