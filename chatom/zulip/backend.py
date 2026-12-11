@@ -162,6 +162,8 @@ class ZulipBackend(BackendBase):
             cached = self.users.get_by_id(id)
             if isinstance(cached, ZulipUser):
                 return cached
+            if not id.isdigit():
+                return None
             response = await self._call(self._client.get_user_by_id, int(id))
             data = response.get("user")
             if data:
@@ -182,6 +184,17 @@ class ZulipBackend(BackendBase):
             if name and user.name.casefold() == name.casefold():
                 return user
         return None
+
+    async def list_channels(self) -> list[Channel]:
+        """List the channels (streams) the bot is subscribed to."""
+        self._ensure_connected()
+        response = await self._call(self._client.get_subscriptions)
+        channels = []
+        for data in response.get("subscriptions", []):
+            channel = ZulipChannel.from_api(data)
+            self.channels.add(channel)
+            channels.append(channel)
+        return channels
 
     async def fetch_channel(
         self,

@@ -585,6 +585,32 @@ class SymphonyBackend(BackendBase):
 
         return None
 
+    async def list_channels(self) -> list[Channel]:
+        """List the bot's active rooms and IMs."""
+        if self._bdk is None:
+            raise ConnectionError("Not connected to Symphony. Call connect() first.")
+        from symphony.bdk.gen.pod_model.stream_filter import StreamFilter
+
+        stream_service = self._bdk.streams()
+        channels, skip, limit = [], 0, 100
+        while True:
+            page = await stream_service.list_streams(StreamFilter(include_inactive_streams=False), skip=skip, limit=limit)
+            for stream in page:
+                kind = getattr(stream.stream_type, "type", "")
+                if kind not in ("ROOM", "IM", "MIM"):
+                    continue
+                room_attributes = getattr(stream, "room_attributes", None)
+                channel = SymphonyChannel(
+                    id=stream.id,
+                    name=getattr(room_attributes, "name", None) or stream.id,
+                    stream_type=SymphonyStreamType(kind),
+                )
+                self.channels.add(channel)
+                channels.append(channel)
+            if len(page) < limit:
+                return channels
+            skip += limit
+
     async def _fetch_channel_by_id(self, stream_id: str) -> SymphonyChannel | None:
         """Fetch a channel by stream ID from the Symphony API."""
         try:

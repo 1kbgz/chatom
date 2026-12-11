@@ -457,6 +457,17 @@ class BackendBase(BaseModel):
         """
         return await self.lookup_channel(id=id, name=name)
 
+    async def list_channels(self) -> list[Channel]:
+        """List the channels the bot is a member of.
+
+        Returns:
+            Each channel with its id, name, and type set.
+
+        Raises:
+            NotImplementedError: If the backend cannot list its channels.
+        """
+        raise NotImplementedError(f"{type(self).__name__} cannot list channels")
+
     @abstractmethod
     async def fetch_channel(
         self,

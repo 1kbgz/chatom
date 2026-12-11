@@ -108,6 +108,7 @@ class IRCBackend(BackendBase):
     _messages: asyncio.Queue[IRCMessage | None] = PrivateAttr(default_factory=asyncio.Queue)
     _history: dict[str, list[IRCMessage]] = PrivateAttr(default_factory=dict)
     _presence: dict[str, IRCPresence] = PrivateAttr(default_factory=dict)
+    _joined: dict[str, str] = PrivateAttr(default_factory=dict)
     _server_capabilities: set[str] = PrivateAttr(default_factory=set)
     _enabled_capabilities: set[str] = PrivateAttr(default_factory=set)
     _history_waiters: dict[str, asyncio.Future[None]] = PrivateAttr(default_factory=dict)
@@ -180,6 +181,7 @@ class IRCBackend(BackendBase):
         self._writer = None
         self._reader = None
         self._reader_task = None
+        self._joined.clear()
         self.connected = False
         if task is not None and task is not asyncio.current_task():
             task.cancel()
@@ -256,7 +258,16 @@ class IRCBackend(BackendBase):
             if command == "366" and (names := self._pending_names.get(params[1].casefold())) is not None:
                 names[0].set()
         elif command == "JOIN" and prefix:
-            self._remember_nick(IRCUser.from_prefix(prefix))
+            user = IRCUser.from_prefix(prefix)
+            if params and user.id.casefold() == self.config.nickname.casefold():
+                self._joined[params[0].casefold()] = params[0]
+            self._remember_nick(user)
+        elif command == "PART" and prefix and params:
+            if IRCUser.from_prefix(prefix).id.casefold() == self.config.nickname.casefold():
+                self._joined.pop(params[0].casefold(), None)
+        elif command == "KICK" and len(params) >= 2:
+            if params[1].casefold() == self.config.nickname.casefold():
+                self._joined.pop(params[0].casefold(), None)
         elif command == "NICK" and prefix and params:
             self._remember_nick(params[-1])
         elif command == "AWAY" and prefix:
@@ -414,6 +425,10 @@ class IRCBackend(BackendBase):
             self.channels.add(channel)
             return channel
         return None
+
+    async def list_channels(self) -> list[Channel]:
+        """List the channels the bot has joined."""
+        return [IRCChannel(id=name, name=name) for name in self._joined.values()]
 
     async def is_channel_member(self, channel: str | Channel, user: str | User) -> bool:
         """Return whether ``user`` is in a channel, from a fresh NAMES reply."""
