@@ -23,6 +23,9 @@ __all__ = (
     "SymphonyMessageFormat",
 )
 
+# A structured entity, such as a mention or an emoji, as it appears in PresentationML.
+_ENTITY = re.compile(r'<span\b[^>]*\bdata-entity-id="([^"]+)"[^>]*>.*?</span>', re.DOTALL)
+
 # Symphony separates a reply's quote of the original message from the new text
 # with a rule of em dashes. The quote's header ("In reply to:" and the author) is
 # in the reader's language, so the rule is what marks where the quote ends.
@@ -247,6 +250,22 @@ class SymphonyMessage(Message):
         rules = list(_REPLY_RULE.finditer(text))
         return text[rules[-1].end() :].strip(), text[: rules[-1].start()].strip()
 
+    def _emoji_entities(self) -> dict[str, str]:
+        """Return the character for each emoji entity, keyed by entity ID."""
+        entities: Any = self.entity_data
+        if not entities and self.data:
+            try:
+                entities = json.loads(self.data)
+            except ValueError:
+                return {}
+        if not isinstance(entities, dict):
+            return {}
+        return {
+            key: entity["data"]["unicode"]
+            for key, entity in entities.items()
+            if isinstance(entity, dict) and entity.get("type") == "com.symphony.emoji" and (entity.get("data") or {}).get("unicode")
+        }
+
     def _parse_symphony_content(self, content: str) -> str:
         """Parse Symphony MessageML/PresentationML and extract plain text.
 
@@ -263,6 +282,11 @@ class SymphonyMessage(Message):
             return ""
 
         text = content
+
+        # An emoji arrives as an entity whose text is its shortcode; use the emoji itself.
+        emoji = self._emoji_entities()
+        if emoji:
+            text = _ENTITY.sub(lambda match: emoji.get(match[1], match[0]), text)
 
         # Replace common block elements with newlines
         text = re.sub(r"<br\s*/?>\s*", "\n", text, flags=re.IGNORECASE)
