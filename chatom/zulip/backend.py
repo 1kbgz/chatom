@@ -402,7 +402,11 @@ class ZulipBackend(BackendBase):
         before_id = self._bound_id(before)
         after_id = self._bound_id(after)
         forward = bool(after_id and not before_id)
-        narrow = [{"operator": "channel", "operand": int(channel_id) if channel_id.isdigit() else channel_id}]
+        if channel_id.startswith("dm:"):
+            recipients = [int(value) if value.isdigit() else value for value in channel_id[3:].split(",") if value]
+            narrow = [{"operator": "dm", "operand": recipients}]
+        else:
+            narrow = [{"operator": "channel", "operand": int(channel_id) if channel_id.isdigit() else channel_id}]
 
         def within_bounds(messages: list[Message]) -> list[Message]:
             if after_id:
@@ -707,7 +711,11 @@ class ZulipBackend(BackendBase):
         self._ensure_connected()
         channel_id = await self._resolve_channel_id(channel) if channel is not None else None
         channel_obj = await self.fetch_channel(id=channel_id) if channel_id else None
-        narrow = [["stream", channel_obj.name if channel_obj and channel_obj.name else channel_id]] if channel_id else []
+        if channel_id and channel_id.startswith("dm:"):
+            # The event queue cannot narrow to one conversation, so it takes every DM and the loop below keeps this one.
+            narrow = [["is", "dm"]]
+        else:
+            narrow = [["stream", channel_obj.name if channel_obj and channel_obj.name else channel_id]] if channel_id else []
         registration = await self._call(self._client.register, ["message", "reaction"], narrow)
         queue_id = registration["queue_id"]
         last_event_id = registration.get("last_event_id", -1)
