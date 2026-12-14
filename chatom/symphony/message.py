@@ -8,7 +8,9 @@ import json
 import re
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
+
+from pydantic import model_validator
 
 from chatom.base import Field, Message, User
 
@@ -24,7 +26,7 @@ __all__ = (
 )
 
 # A structured entity, such as a mention or an emoji, as it appears in PresentationML.
-_ENTITY = re.compile(r'<span\b[^>]*\bdata-entity-id="([^"]+)"[^>]*>.*?</span>', re.DOTALL)
+_ENTITY = re.compile(r'<span\b[^>]*\bdata-entity-id="([^"]+)"[^>]*>(.*?)</span>', re.DOTALL)
 
 # Symphony separates a reply's quote of the original message from the new text
 # with a rule of em dashes. The quote's header ("In reply to:" and the author) is
@@ -250,21 +252,51 @@ class SymphonyMessage(Message):
         rules = list(_REPLY_RULE.finditer(text))
         return text[rules[-1].end() :].strip(), text[: rules[-1].start()].strip()
 
-    def _emoji_entities(self) -> dict[str, str]:
-        """Return the character for each emoji entity, keyed by entity ID."""
+    def _entities(self) -> dict[str, Any]:
+        """Return the message's structured entities, keyed by entity ID."""
         entities: Any = self.entity_data
         if not entities and self.data:
             try:
                 entities = json.loads(self.data)
             except ValueError:
                 return {}
-        if not isinstance(entities, dict):
-            return {}
+        return entities if isinstance(entities, dict) else {}
+
+    def _emoji_entities(self) -> dict[str, str]:
+        """Return the character for each emoji entity, keyed by entity ID."""
         return {
             key: entity["data"]["unicode"]
-            for key, entity in entities.items()
+            for key, entity in self._entities().items()
             if isinstance(entity, dict) and entity.get("type") == "com.symphony.emoji" and (entity.get("data") or {}).get("unicode")
         }
+
+    def _mention_entities(self) -> dict[str, str]:
+        """Return the mentioned user's ID for each mention entity, keyed by entity ID."""
+        users = {}
+        for key, entity in self._entities().items():
+            if isinstance(entity, dict) and entity.get("type") == "com.symphony.user.mention":
+                ids = entity.get("id")
+                if ids and isinstance(ids, list) and isinstance(ids[0], dict) and ids[0].get("value"):
+                    users[key] = str(ids[0]["value"])
+        return users
+
+    @model_validator(mode="after")
+    def _find_mention_texts(self) -> Self:
+        """Record the text of each mention, such as "@Alice Smith", as it reads in the plain text.
+
+        PresentationML shows a mention as an entity span whose text is the user's
+        name, so a consumer of the plain text cannot otherwise tell where the
+        mention ends and the rest of the message starts.
+        """
+        users = self._mention_entities()
+        if not users:
+            return self
+        for match in _ENTITY.finditer(self.rendered_content or ""):
+            user_id = users.get(match[1])
+            text = " ".join(html.unescape(re.sub(r"<[^>]+>", "", match[2])).split())
+            if user_id and text:
+                self.mention_texts.setdefault(user_id, text)
+        return self
 
     def _parse_symphony_content(self, content: str) -> str:
         """Parse Symphony MessageML/PresentationML and extract plain text.

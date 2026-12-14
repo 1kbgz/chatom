@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from chatom.format import FormattedMessage, MessageBuilder, Text
 from chatom.symphony.channel import SymphonyChannel
 from chatom.symphony.message import SymphonyMessage
@@ -431,3 +433,52 @@ class TestSymphonyEmojiReplies:
         assert Text(content="👍🏽👨\u200d💻🇺🇸").render("symphony-messageml") == (
             '<emoji shortcode="thumbsup_tone3"/><emoji shortcode="man_technologist"/><emoji shortcode="flag_us"/>'
         )
+
+
+MENTION = {"id": [{"type": "com.symphony.user.userId", "value": "75179107553587"}], "type": "com.symphony.user.mention"}
+
+
+def _presentation_ml(paragraph: str) -> str:
+    return f'<div data-format="PresentationML" data-version="2.0" class="wysiwyg"><p>{paragraph}</p></div>'
+
+
+class TestSymphonyMentionTexts:
+    """A mention arrives as an entity whose text is the user's name, so the plain text cannot show where it ends."""
+
+    @pytest.mark.parametrize(
+        "paragraph, text",
+        [
+            ('/echo <span class="entity" data-entity-id="0">@tim paine</span> whats up', "/echo @tim paine whats up"),
+            ('/echo whats <span class="entity" data-entity-id="0">@tim paine</span> up', "/echo whats @tim paine up"),
+            ('/echo whats up <span class="entity" data-entity-id="0">@tim paine</span>', "/echo whats up @tim paine"),
+        ],
+    )
+    def test_the_mention_text_is_found_in_the_plain_text(self, paragraph, text):
+        content = _presentation_ml(paragraph)
+        message = SymphonyMessage(content=content, presentation_ml=content, data=json.dumps({"0": MENTION}))
+
+        assert message.mention_texts == {"75179107553587": "@tim paine"}
+        assert message._parse_symphony_content(content) == text
+
+    def test_entity_data_is_used_when_given(self):
+        content = _presentation_ml('<span class="entity" data-entity-id="mention1">@Tim  Paine</span> /echo hi')
+
+        assert SymphonyMessage(content=content, entity_data={"mention1": MENTION}).mention_texts == {"75179107553587": "@Tim Paine"}
+
+    def test_escaped_names_read_as_in_the_plain_text(self):
+        content = _presentation_ml('/echo <span class="entity" data-entity-id="0">@Pat O&#39;Brien</span> hi')
+
+        assert SymphonyMessage(content=content, data=json.dumps({"0": MENTION})).mention_texts == {"75179107553587": "@Pat O'Brien"}
+
+    def test_emoji_and_unknown_entities_are_not_mentions(self):
+        content = _presentation_ml(
+            '<span class="entity" data-entity-id="0">:face_holding_back_tears:</span> <span class="entity" data-entity-id="9">@x</span>'
+        )
+
+        assert SymphonyMessage(content=content, data=json.dumps({"0": EMOJI})).mention_texts == {}
+
+    def test_without_entity_data_there_are_no_mention_texts(self):
+        content = _presentation_ml('<span class="entity" data-entity-id="0">@tim paine</span> hi')
+
+        assert SymphonyMessage(content=content).mention_texts == {}
+        assert SymphonyMessage(content=content, data="not json").mention_texts == {}
