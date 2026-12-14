@@ -136,6 +136,18 @@ def _error_text(error: Exception) -> str:
     return f"{getattr(error, 'status', '')} {getattr(error, 'body', '') or error}".strip()[:300]
 
 
+def _rejected_content(error: Exception) -> str | None:
+    """Symphony's reason for a 400 that rejects the request's content, or None for any other error."""
+    if getattr(error, "status", None) != 400 or _is_session_error(error):
+        return None
+    body = getattr(error, "body", "") or ""
+    try:
+        reason = json.loads(body).get("message")
+    except (TypeError, ValueError, AttributeError):
+        reason = None
+    return str(reason or body or error)[:300]
+
+
 def _symphony_attachments(attachments_info: Any, stream_id: str, message_id: str) -> list[Attachment]:
     """Convert Symphony ``V4AttachmentInfo`` objects into chatom attachments.
 
@@ -1187,6 +1199,11 @@ class SymphonyBackend(BackendBase):
 
         Returns:
             The edited message.
+
+        Raises:
+            ValueError: If Symphony rejects the content, for example MessageML that does not parse.
+                The message is Symphony's reason.
+            RuntimeError: If the edit fails for any other reason.
         """
         if self._bdk is None:
             raise RuntimeError("Symphony not connected")
@@ -1217,6 +1234,9 @@ class SymphonyBackend(BackendBase):
             )
 
         except Exception as e:
+            reason = _rejected_content(e)
+            if reason is not None:
+                raise ValueError(f"Symphony rejected the message: {reason}") from e
             raise RuntimeError(f"Failed to edit message: {e}") from e
 
     async def delete_message(
