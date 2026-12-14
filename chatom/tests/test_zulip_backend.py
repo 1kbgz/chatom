@@ -625,6 +625,15 @@ async def test_fetch_messages_non_numeric_channel_uses_name_narrow(backend):
     assert backend._client.last_message_request["narrow"] == [{"operator": "channel", "operand": "general"}]
 
 
+@pytest.mark.asyncio
+async def test_fetch_messages_dm_channel_uses_dm_narrow(backend):
+    await backend.connect()
+
+    await backend.fetch_messages("dm:5,8", limit=1)
+
+    assert backend._client.last_message_request["narrow"] == [{"operator": "dm", "operand": [5, 8]}]
+
+
 def paging_backend(total=6):
     instance = ZulipBackend(config=ZulipConfig(site="https://example.zulipchat.com", email="chatom@example.com", api_key="secret"))
     instance._client = PagingZulipClient(total=total)
@@ -1121,6 +1130,23 @@ async def test_stream_messages_filters_events_and_advances_cursor(recording):
     assert recording._client.register_args == (["message", "reaction"], [["stream", "Denmark"]])
     assert [kwargs["last_event_id"] for kwargs in recording._client.event_kwargs] == [-1, 4]
     assert recording._client.deregistered == "queue-1"
+
+
+@pytest.mark.asyncio
+async def test_stream_messages_dm_channel_registers_is_dm_narrow(recording):
+    await recording.connect()
+    bot = {"id": 1, "full_name": "Chatom Bot", "email": "chatom@example.com"}
+    other = {"id": 69, "type": "private", "display_recipient": [bot, {"id": 3, "full_name": "Cordelia"}], "content": "no", "sender_id": 3}
+    dm = {"id": 70, "type": "private", "display_recipient": [bot, {"id": 2, "full_name": "Iago"}], "content": "hi", "sender_id": 2}
+    recording._client.event_batches = [[{"id": 1, "type": "message", "message": other}, {"id": 2, "type": "message", "message": dm}]]
+    stream = recording.stream_messages(channel="dm:2")
+
+    message = await anext(stream)
+    await stream.aclose()
+
+    assert (message.id, message.channel_id) == ("70", "dm:2")
+    # The event queue cannot narrow to one conversation, so it takes every DM and the stream keeps this one
+    assert recording._client.register_args == (["message", "reaction"], [["is", "dm"]])
 
 
 @pytest.mark.asyncio
