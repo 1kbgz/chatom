@@ -1,6 +1,6 @@
 import json
 
-from chatom.format import MessageBuilder
+from chatom.format import FormattedMessage, MessageBuilder, Text
 from chatom.symphony.channel import SymphonyChannel
 from chatom.symphony.message import SymphonyMessage
 from chatom.symphony.user import SymphonyUser
@@ -401,3 +401,33 @@ class TestSymphonyEmojiEntities:
     def test_without_entity_data_the_text_is_kept(self):
         assert SymphonyMessage(content=CONTENT)._parse_symphony_content(CONTENT) == "/echo :face_holding_back_tears:"
         assert SymphonyMessage(content=CONTENT, data="not json")._parse_symphony_content(CONTENT) == "/echo :face_holding_back_tears:"
+
+
+class TestSymphonyEmojiReplies:
+    """An emoji sent back to Symphony is an ``<emoji>``, which Symphony shows as an emoji rather than as text."""
+
+    def test_an_echoed_emoji_is_a_symphony_emoji(self):
+        text = SymphonyMessage(content=CONTENT, data=json.dumps({"0": EMOJI}))._parse_symphony_content(CONTENT)
+        reply = FormattedMessage(content=[Text(content=text)])
+
+        assert reply.render_for("symphony") == '/echo <emoji shortcode="face_holding_back_tears"/>'
+
+    def test_other_backends_get_the_emoji_itself(self):
+        reply = FormattedMessage(content=[Text(content="/echo 🥹")])
+
+        assert reply.render_for("slack") == "/echo 🥹"
+        assert reply.render_for("discord") == "/echo 🥹"
+
+    def test_a_typed_shortcode_stays_text(self):
+        reply = FormattedMessage(content=[Text(content="/echo :face_holding_back_tears: :not_an_emoji:")])
+
+        assert reply.render_for("symphony") == "/echo :face_holding_back_tears: :not_an_emoji:"
+
+    def test_a_character_symphony_lacks_stays_as_it_is(self):
+        # A text-style heart without its emoji selector, and an emoji newer than Symphony's table.
+        assert Text(content="❤ \U0001fae9").render("symphony-messageml") == "❤ \U0001fae9"
+
+    def test_joined_and_modified_emoji_keep_their_whole_shortcode(self):
+        assert Text(content="👍🏽👨\u200d💻🇺🇸").render("symphony-messageml") == (
+            '<emoji shortcode="thumbsup_tone3"/><emoji shortcode="man_technologist"/><emoji shortcode="flag_us"/>'
+        )

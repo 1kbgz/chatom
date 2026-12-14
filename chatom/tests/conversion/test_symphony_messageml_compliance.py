@@ -593,6 +593,8 @@ class TestFullPipeline:
             ("**text *nested italic* text**", "italic in bold"),
             ("*text **nested bold** text*", "bold in italic"),
             ("## **Bold heading**", "bold in heading"),
+            ("**🥹 bold**", "emoji in bold"),
+            ("## 🥹 heading", "emoji in heading"),
         ],
     )
     def test_allowed_nesting(self, md: str, desc: str):

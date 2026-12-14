@@ -31,8 +31,9 @@ PHRASING_TAGS: frozenset[str] = frozenset(
         "span",  # Span
         "sub",  # Subscript
         "sup",  # Superscript
+        "emoji",  # Emoji
         # Special Symphony elements (not relevant to markdown conversion):
-        # "chime", "emoji", "hash", "cash", "mention"
+        # "chime", "hash", "cash", "mention"
     }
 )
 

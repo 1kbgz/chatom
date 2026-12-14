@@ -4,8 +4,11 @@ This module provides a composable system for building formatted text
 that can be rendered to different output formats (Markdown, HTML, etc.).
 """
 
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
+from functools import cache
+from pathlib import Path
 from typing import Any, ClassVar, Union
 
 from pydantic import Field
@@ -134,6 +137,31 @@ def _escape_slack(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+@cache
+def _symphony_emoji() -> tuple[re.Pattern[str], dict[str, str]]:
+    """Return a pattern matching each emoji Symphony knows, and its shortcode for each.
+
+    The table is messageml-utils' own, so every shortcode is one Symphony
+    accepts in ``<emoji>`` and renders. It is a Java properties file, which is Latin-1.
+    """
+    shortcodes: dict[str, str] = {}
+    for line in Path(__file__).with_name("symphony_emoji.properties").read_text(encoding="latin-1").splitlines():
+        name, _, codes = line.partition("=")
+        name = name.strip()
+        # Symphony rejects a shortcode with any other character.
+        if re.fullmatch(r"[A-Za-z0-9_+-]+", name):
+            shortcodes.setdefault("".join(chr(int(code, 16)) for code in codes.split(",")), name)
+    return re.compile("|".join(map(re.escape, sorted(shortcodes, key=len, reverse=True)))), shortcodes
+
+
+def _symphony_emoji_tags(text: str) -> str:
+    """Replace each emoji in ``text`` with a Symphony ``<emoji>``, which Symphony shows as an emoji rather than as text."""
+    if text.isascii():
+        return text
+    pattern, shortcodes = _symphony_emoji()
+    return pattern.sub(lambda match: f'<emoji shortcode="{shortcodes[match[0]]}"/>', text)
+
+
 class Text(TextNode):
     """Plain text content.
 
@@ -156,6 +184,7 @@ class Text(TextNode):
         if fmt == Format.SYMPHONY_MESSAGEML:
             # Symphony treats ${ and #{ as template expressions.
             text = text.replace("${", "&#36;{").replace("#{", "&#35;{")
+            text = _symphony_emoji_tags(text)
 
         return text
 
@@ -633,7 +662,7 @@ class Emoji(TextNode):
 
         # If we have unicode, prefer that
         if self.unicode:
-            return self.unicode
+            return _symphony_emoji_tags(self.unicode) if fmt == Format.SYMPHONY_MESSAGEML else self.unicode
 
         if fmt == Format.DISCORD_MARKDOWN:
             if self.custom_id:

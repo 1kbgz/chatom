@@ -1872,12 +1872,12 @@ class TestUncoveredLines:
         assert result == "😊"
 
     def test_emoji_symphony_with_unicode(self):
-        """Test Emoji with unicode in Symphony format returns unicode."""
+        """Test Emoji with unicode in Symphony format is a Symphony emoji."""
         from chatom.format.text import Emoji as EmojiNode
 
         node = EmojiNode(name="smile", unicode="😊")
         result = node.render(Format.SYMPHONY_MESSAGEML)
-        assert result == "😊"
+        assert result == '<emoji shortcode="blush"/>'
 
 
 class TestButtonComponent:
