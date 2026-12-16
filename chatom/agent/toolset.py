@@ -3,10 +3,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any, Protocol, cast
 from zipfile import BadZipFile
 
 from pydantic import BaseModel as PydanticBaseModel, Field, TypeAdapter
@@ -257,6 +257,14 @@ class ReadFileParams(DownloadAttachmentParams):
     max_chars: int = Field(default=50_000, ge=1, le=200_000)
 
 
+class RenderImageParams(PydanticBaseModel):
+    channel: ChannelRef
+    renderer: str = Field(description="Name of the renderer that reads `source`.", max_length=100)
+    source: str = Field(description="Source text for the renderer, such as Graphviz DOT.", max_length=100_000)
+    filename: str = Field(default="diagram.png", max_length=200)
+    content: str = Field(default="", description="Optional message text to accompany the image.")
+
+
 class GenerateImageParams(PydanticBaseModel):
     channel: ChannelRef
     prompt: str = Field(description="Describe the image to generate. This tool generates and attaches the PNG directly.", max_length=8_000)
@@ -444,7 +452,11 @@ _TOOL_DESCRIPTORS: list[dict[str, Any]] = [
     },
     {
         "name": "create_file",
-        "description": "Create and attach a real TXT, CSV, XLSX, PDF, or DOCX file from text and structured rows. Do not invent binary data or give the user code to run.",
+        "description": (
+            "Create and attach a real TXT, CSV, XLSX, PDF, or DOCX file from text and structured rows. "
+            "Do not invent binary data or give the user code to run. This tool cannot draw: "
+            "for diagrams or pictures use render_image or generate_image."
+        ),
         "params_model": CreateFileParams,
         "capability": Capability.FILES,
         "write": True,
@@ -458,12 +470,46 @@ _TOOL_DESCRIPTORS: list[dict[str, Any]] = [
     },
     {
         "name": "generate_image",
-        "description": "Generate an image using the image provider and attach its PNG here. Choose defaults when unspecified; use this instead of SVG/HTML code or fabricated base64.",
+        "description": (
+            "Generate a picture with the image model and attach its PNG here. For diagrams, flowcharts, "
+            "charts, or anything with exact text or structure, use render_image if it is available. "
+            "Choose defaults when unspecified; use this instead of SVG/HTML code or fabricated base64."
+        ),
         "params_model": GenerateImageParams,
         "capability": Capability.FILES,
         "write": True,
     },
+    {
+        "name": "render_image",
+        "description": (
+            "Draw a diagram, flowchart, chart, or other exact figure by writing source for one of the "
+            "renderers below, and attach the rendered PNG here. If the renderer reports an error, fix the "
+            "source and call this again. Renderers:"
+        ),
+        "params_model": RenderImageParams,
+        "capability": Capability.FILES,
+        "write": True,
+    },
 ]
+
+_PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+_MAX_IMAGE_BYTES = 5_000_000
+
+
+class ImageRenderer(Protocol):
+    """Turns source text, such as Graphviz DOT, into PNG bytes for the ``render_image`` tool.
+
+    ``render`` raises ``ValueError`` for source it cannot render; the message goes back
+    to the model so it can correct the source.
+    """
+
+    name: str
+    """Name the model passes as ``renderer``."""
+
+    description: str
+    """What source the renderer reads and what it is good for, shown to the model."""
+
+    async def render(self, source: str) -> bytes: ...
 
 
 def _serialize_result(obj: Any) -> Any:
@@ -513,6 +559,7 @@ class BackendToolset(AbstractToolset[Any]):
         max_tool_calls: int = 0,
         per_tool_limits: dict[str, int] | None = None,
         image_generator: Callable[[str], Awaitable[bytes]] | None = None,
+        image_renderers: Sequence[ImageRenderer] = (),
         on_sent: Callable[[Message, Message], None] | None = None,
     ) -> None:
         self._backend = backend
@@ -521,6 +568,7 @@ class BackendToolset(AbstractToolset[Any]):
         self._policy = access_policy or AccessPolicy()
         self._disabled_tools = disabled_tools or set()
         self._image_generator = image_generator
+        self._image_renderers = {renderer.name: renderer for renderer in image_renderers}
         self._on_sent = on_sent
         # Per-run tool call budget. 0 disables the total cap; per-tool limits
         # may still apply. A single BackendToolset instance is expected to back
@@ -555,9 +603,12 @@ class BackendToolset(AbstractToolset[Any]):
                 continue
             params_model = desc["params_model"]
             adapter = TypeAdapter(params_model)
+            description = desc["description"]
+            if desc["name"] == "render_image":
+                description += "".join(f"\n- {renderer.name}: {renderer.description}" for renderer in self._image_renderers.values())
             definitions[desc["name"]] = ToolDefinition(
                 name=desc["name"],
-                description=desc["description"],
+                description=description,
                 parameters_json_schema=adapter.json_schema(),
             )
         return definitions
@@ -640,6 +691,8 @@ class BackendToolset(AbstractToolset[Any]):
         if desc["name"] in self._disabled_tools:
             return False
         if desc["name"] == "generate_image" and self._image_generator is None:
+            return False
+        if desc["name"] == "render_image" and not self._image_renderers:
             return False
         if desc["write"] and self._read_only:
             return False
@@ -1218,6 +1271,21 @@ class BackendToolset(AbstractToolset[Any]):
             return {"error": "read_failed", "message": f"File reading failed ({type(exc).__name__})."}
 
     async def _call_generate_image(self, args: dict[str, Any]) -> Any:
+        assert self._image_generator is not None
+        generator = self._image_generator
+        return await self._attach_png(args, lambda: generator(args["prompt"]), "generation_failed", "Image generation")
+
+    async def _call_render_image(self, args: dict[str, Any]) -> Any:
+        renderer = self._image_renderers.get(args["renderer"])
+        if renderer is None:
+            return {"error": "unknown_renderer", "message": f"Use one of these renderers: {', '.join(self._image_renderers)}."}
+        return await self._attach_png(args, lambda: renderer.render(args["source"]), "render_failed", "Rendering")
+
+    async def _attach_png(self, args: dict[str, Any], produce: Callable[[], Awaitable[bytes]], error: str, action: str) -> Any:
+        """Upload the PNG returned by ``produce`` to the channel in ``args``.
+
+        A ``ValueError`` from ``produce`` is returned to the model as is, so it can adjust its request.
+        """
         from pathlib import Path
 
         channel = await self._resolve_channel_full(self._channel(args))
@@ -1225,16 +1293,15 @@ class BackendToolset(AbstractToolset[Any]):
         if Path(args["filename"]).name != args["filename"] or not args["filename"].lower().endswith(".png"):
             return {"error": "invalid_file", "message": "Use a PNG filename without a directory path."}
         try:
-            assert self._image_generator is not None
-            data = await self._image_generator(args["prompt"])
-            if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) > 5_000_000:
+            data = await produce()
+            if not data.startswith(_PNG_MAGIC) or len(data) > _MAX_IMAGE_BYTES:
                 raise ValueError("The image provider must return PNG bytes within the file limit.")
             sent = await self._backend.upload_file(channel, data, filename=args["filename"], content_type="image/png", content=args["content"])
         except (ValueError, RuntimeError, OSError) as exc:
-            logger.warning("Image generation/upload failed: %s", type(exc).__name__)
+            logger.warning("%s/upload failed: %s", action, type(exc).__name__)
             return {
-                "error": "generation_failed",
-                "message": str(exc) if isinstance(exc, ValueError) else f"Image generation or upload failed ({type(exc).__name__}).",
+                "error": error,
+                "message": str(exc) if isinstance(exc, ValueError) else f"{action} or upload failed ({type(exc).__name__}).",
             }
         self._notify_sent(sent, channel, args["content"], args["filename"])
         return {"ok": True, "message_id": sent.id, "filename": args["filename"], "content_type": "image/png", "size": len(data)}
