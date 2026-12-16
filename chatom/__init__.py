@@ -173,7 +173,7 @@ from .format import (
 )
 from .handlers import InteractionHandler, InteractionRegistry
 
-__version__ = "0.2.19"
+__version__ = "0.2.20"
 
 __all__ = (
     "ALL_BACKENDS",
