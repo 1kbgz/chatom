@@ -390,8 +390,10 @@ endpoint exposes reactions to a bot, so <code class="docutils literal notranslat
 <span class="p">)</span>
 <span class="k">await</span> <span class="n">symphony</span><span class="o">.</span><span class="n">add_reaction</span><span class="p">(</span><span class="n">message</span><span class="o">=</span><span class="n">sent</span><span class="p">,</span> <span class="n">emoji</span><span class="o">=</span><span class="s2">"</span><span class="se">\N{THUMBS UP SIGN}</span><span class="s2">"</span><span class="p">)</span>
 <span class="k">await</span> <span class="n">symphony</span><span class="o">.</span><span class="n">remove_reaction</span><span class="p">(</span><span class="n">message</span><span class="o">=</span><span class="n">sent</span><span class="p">,</span> <span class="n">emoji</span><span class="o">=</span><span class="s2">"</span><span class="se">\N{THUMBS UP SIGN}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">reactions</span> <span class="o">=</span> <span class="k">await</span> <span class="n">symphony</span><span class="o">.</span><span class="n">fetch_reactions</span><span class="p">(</span><span class="n">sent</span><span class="p">)</span>
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">fetch_reactions</span></code> reads the same service and returns one <code class="docutils literal notranslate"><span class="pre">ReactionEvent</span></code> per user and emoji, oldest first.</p>
 <p>That service is not part of Symphony’s published API specification and may
 change without notice, which is why the flag defaults to off. An instance with
 the flag set declares <code class="docutils literal notranslate"><span class="pre">Capability.EMOJI_REACTIONS</span></code> so capability-gated callers

@@ -666,7 +666,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">OrderedDict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncGenerator</span><span class="p">,</span> <span class="n">AsyncIterator</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span><span class="p">,</span> <span class="n">asynccontextmanager</span><span class="p">,</span> <span class="n">suppress</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">getLogger</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span>
@@ -680,8 +680,11 @@ window.runMermaid = runMermaid;</script>
     <span class="n">AttachmentType</span><span class="p">,</span>
     <span class="n">BackendCapabilities</span><span class="p">,</span>
     <span class="n">Channel</span><span class="p">,</span>
+    <span class="n">Embed</span><span class="p">,</span>
     <span class="n">Emoji</span><span class="p">,</span>
     <span class="n">Image</span><span class="p">,</span>
+    <span class="n">Interaction</span><span class="p">,</span>
+    <span class="n">InteractionType</span><span class="p">,</span>
     <span class="n">Message</span><span class="p">,</span>
     <span class="n">MessageType</span><span class="p">,</span>
     <span class="n">Organization</span><span class="p">,</span>
@@ -691,6 +694,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">Thread</span><span class="p">,</span>
     <span class="n">User</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..format.embed</span><span class="w"> </span><span class="kn">import</span> <span class="n">FormattedEmbed</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..format.variant</span><span class="w"> </span><span class="kn">import</span> <span class="n">Format</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.channel</span><span class="w"> </span><span class="kn">import</span> <span class="n">SlackChannel</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">SlackConfig</span>
@@ -733,6 +737,48 @@ window.runMermaid = runMermaid;</script>
         <span class="n">timestamp</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">fromtimestamp</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">event_ts</span><span class="p">),</span> <span class="n">tz</span><span class="o">=</span><span class="n">UTC</span><span class="p">)</span> <span class="k">if</span> <span class="n">event_ts</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">backend</span><span class="o">=</span><span class="s2">"slack"</span><span class="p">,</span>
     <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_slack_link</span><span class="p">(</span><span class="n">attachment</span><span class="p">:</span> <span class="n">Attachment</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return a chatom attachment as a Slack attachment that links to its file, showing it if it is an image."""</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">attachment</span><span class="o">.</span><span class="n">filename</span> <span class="ow">or</span> <span class="n">attachment</span><span class="o">.</span><span class="n">url</span>
+    <span class="n">link</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"fallback"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span> <span class="s2">"title"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span> <span class="s2">"title_link"</span><span class="p">:</span> <span class="n">attachment</span><span class="o">.</span><span class="n">url</span><span class="p">}</span>
+    <span class="k">if</span> <span class="n">attachment</span><span class="o">.</span><span class="n">attachment_type</span> <span class="o">==</span> <span class="n">AttachmentType</span><span class="o">.</span><span class="n">IMAGE</span><span class="p">:</span>
+        <span class="n">link</span><span class="p">[</span><span class="s2">"image_url"</span><span class="p">]</span> <span class="o">=</span> <span class="n">attachment</span><span class="o">.</span><span class="n">url</span>
+    <span class="k">return</span> <span class="n">link</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_slack_interactions</span><span class="p">(</span><span class="n">payload</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Interaction</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the interactions in a Slack ``block_actions`` payload, one for each action in it."""</span>
+    <span class="k">if</span> <span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"block_actions"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">container</span> <span class="o">=</span> <span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"container"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="n">event_channel_id</span> <span class="o">=</span> <span class="p">(</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channel"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">container</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"channel_id"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
+    <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="n">event_channel_id</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">user</span> <span class="o">=</span> <span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="n">interactions</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">action</span> <span class="ow">in</span> <span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"actions"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]:</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">action</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="n">selected</span> <span class="o">=</span> <span class="p">[</span><span class="n">action</span><span class="p">[</span><span class="s2">"selected_option"</span><span class="p">]]</span> <span class="k">if</span> <span class="n">action</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"selected_option"</span><span class="p">)</span> <span class="k">else</span> <span class="n">action</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"selected_options"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="p">[</span><span class="n">option</span><span class="p">[</span><span class="s2">"value"</span><span class="p">]</span> <span class="k">for</span> <span class="n">option</span> <span class="ow">in</span> <span class="n">selected</span><span class="p">]</span> <span class="ow">or</span> <span class="p">([</span><span class="n">action</span><span class="p">[</span><span class="s2">"value"</span><span class="p">]]</span> <span class="k">if</span> <span class="n">action</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value"</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">[])</span>
+        <span class="n">action_ts</span> <span class="o">=</span> <span class="n">action</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"action_ts"</span><span class="p">)</span>
+        <span class="n">interactions</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="n">Interaction</span><span class="p">(</span>
+                <span class="nb">id</span><span class="o">=</span><span class="n">action_ts</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                <span class="nb">type</span><span class="o">=</span><span class="n">InteractionType</span><span class="o">.</span><span class="n">BUTTON</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"button"</span> <span class="k">else</span> <span class="n">InteractionType</span><span class="o">.</span><span class="n">SELECT</span> <span class="k">if</span> <span class="n">kind</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"select"</span><span class="p">)</span> <span class="k">else</span> <span class="n">InteractionType</span><span class="o">.</span><span class="n">OTHER</span><span class="p">,</span>
+                <span class="n">action_id</span><span class="o">=</span><span class="n">action</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"action_id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                <span class="n">values</span><span class="o">=</span><span class="n">values</span><span class="p">,</span>
+                <span class="n">user</span><span class="o">=</span><span class="n">SlackUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">user</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="n">user</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">user</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">),</span>
+                <span class="n">channel</span><span class="o">=</span><span class="n">SlackChannel</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">event_channel_id</span><span class="p">),</span>
+                <span class="n">message_id</span><span class="o">=</span><span class="n">container</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"message_ts"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">(</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"message"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ts"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                <span class="n">response_token</span><span class="o">=</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"response_url"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                <span class="n">created_at</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">fromtimestamp</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">action_ts</span><span class="p">),</span> <span class="n">tz</span><span class="o">=</span><span class="n">UTC</span><span class="p">)</span> <span class="k">if</span> <span class="n">action_ts</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                <span class="n">raw</span><span class="o">=</span><span class="n">payload</span><span class="p">,</span>
+                <span class="n">backend</span><span class="o">=</span><span class="s2">"slack"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">interactions</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_slack_attachments</span><span class="p">(</span><span class="n">files</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Attachment</span><span class="p">]:</span>
@@ -818,6 +864,11 @@ window.runMermaid = runMermaid;</script>
     <span class="c1"># Internal client (set during connect)</span>
     <span class="n">_client</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">_async_client</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="c1"># The one Socket Mode connection, which the event and interaction streams share</span>
+    <span class="n">_socket_client</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">_socket_task</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">_socket_listeners</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="c1"># Cached bot info (set during connect or on first get_bot_info call)</span>
     <span class="n">_bot_user_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -1438,6 +1489,16 @@ window.runMermaid = runMermaid;</script>
             <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"thread"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
             <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"reply_to"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
             <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"thread_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+
+        <span class="c1"># A chatom attachment is a link to a file. Slack takes it as an attachment that links to the file.</span>
+        <span class="k">if</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attachments"</span><span class="p">):</span>
+            <span class="n">kwargs</span><span class="p">[</span><span class="s2">"attachments"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">_slack_link</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">Attachment</span><span class="p">)</span> <span class="k">else</span> <span class="n">item</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">[</span><span class="s2">"attachments"</span><span class="p">]]</span>
+
+        <span class="c1"># Slack shows an embed as an attachment, with the embed's color on its edge</span>
+        <span class="n">embeds</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"embeds"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">embeds</span><span class="p">:</span>
+            <span class="n">converted</span> <span class="o">=</span> <span class="p">[</span><span class="n">FormattedEmbed</span><span class="p">(</span><span class="n">embed</span><span class="o">=</span><span class="n">embed</span><span class="p">)</span><span class="o">.</span><span class="n">to_slack_attachment</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">embed</span><span class="p">,</span> <span class="n">Embed</span><span class="p">)</span> <span class="k">else</span> <span class="n">embed</span> <span class="k">for</span> <span class="n">embed</span> <span class="ow">in</span> <span class="n">embeds</span><span class="p">]</span>
+            <span class="n">kwargs</span><span class="p">[</span><span class="s2">"attachments"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="o">*</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"attachments"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]),</span> <span class="o">*</span><span class="n">converted</span><span class="p">]</span>
 
         <span class="n">response</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_async_client</span><span class="o">.</span><span class="n">chat_postMessage</span><span class="p">(</span>
             <span class="n">channel</span><span class="o">=</span><span class="n">channel_id</span><span class="p">,</span>
@@ -2092,17 +2153,6 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">channel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">channel_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span>
 
-        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">app_token</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Socket Mode requires an app token (xapp-...). Set app_token in SlackConfig to enable message streaming."</span><span class="p">)</span>
-
-        <span class="k">try</span><span class="p">:</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">slack_sdk.socket_mode.aiohttp</span><span class="w"> </span><span class="kn">import</span> <span class="n">SocketModeClient</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">slack_sdk.socket_mode.async_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncBaseSocketModeClient</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">slack_sdk.socket_mode.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">SocketModeRequest</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">slack_sdk.socket_mode.response</span><span class="w"> </span><span class="kn">import</span> <span class="n">SocketModeResponse</span>
-        <span class="k">except</span> <span class="ne">ImportError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"slack_sdk socket_mode required for streaming: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">. Install with: pip install slack_sdk[socket_mode]"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
-
         <span class="c1"># Get bot info for filtering</span>
         <span class="n">bot_info</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_bot_info</span><span class="p">()</span>
         <span class="n">bot_user_id</span> <span class="o">=</span> <span class="n">bot_info</span><span class="o">.</span><span class="n">id</span> <span class="k">if</span> <span class="n">bot_info</span> <span class="k">else</span> <span class="kc">None</span>
@@ -2122,12 +2172,8 @@ window.runMermaid = runMermaid;</script>
         <span class="c1"># so handlers MUST be async and can use regular await</span>
         <span class="n">backend_ref</span> <span class="o">=</span> <span class="bp">self</span>  <span class="c1"># Capture reference for closure</span>
 
-        <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">handle_message</span><span class="p">(</span><span class="n">client</span><span class="p">:</span> <span class="n">AsyncBaseSocketModeClient</span><span class="p">,</span> <span class="n">req</span><span class="p">:</span> <span class="n">SocketModeRequest</span><span class="p">):</span>
+        <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">handle_message</span><span class="p">(</span><span class="n">req</span><span class="p">:</span> <span class="n">Any</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="c1"># Acknowledge the event</span>
-                <span class="n">response</span> <span class="o">=</span> <span class="n">SocketModeResponse</span><span class="p">(</span><span class="n">envelope_id</span><span class="o">=</span><span class="n">req</span><span class="o">.</span><span class="n">envelope_id</span><span class="p">)</span>
-                <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">send_socket_mode_response</span><span class="p">(</span><span class="n">response</span><span class="p">)</span>
-
                 <span class="k">if</span> <span class="n">req</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"events_api"</span><span class="p">:</span>
                     <span class="n">event</span> <span class="o">=</span> <span class="n">req</span><span class="o">.</span><span class="n">payload</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"event"</span><span class="p">,</span> <span class="p">{})</span>
                     <span class="n">event_type</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span>
@@ -2244,36 +2290,99 @@ window.runMermaid = runMermaid;</script>
                 <span class="c1"># Log the error for debugging</span>
                 <span class="n">_log</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Error handling Slack message: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
-        <span class="c1"># Create Socket Mode client - use app_token_str to get the actual token value</span>
-        <span class="n">socket_client</span> <span class="o">=</span> <span class="n">SocketModeClient</span><span class="p">(</span>
-            <span class="n">app_token</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">app_token_str</span><span class="p">,</span>
-            <span class="n">web_client</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_async_client</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">socket_client</span><span class="o">.</span><span class="n">socket_mode_request_listeners</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">handle_message</span><span class="p">)</span>
-
-        <span class="c1"># Start Socket Mode in background</span>
-        <span class="n">socket_task</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="n">socket_client</span><span class="o">.</span><span class="n">connect</span><span class="p">())</span>
-
-        <span class="c1"># Wait for the socket connection to be established</span>
-        <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
-
-        <span class="k">try</span><span class="p">:</span>
-            <span class="k">while</span> <span class="ow">not</span> <span class="n">stop_event</span><span class="o">.</span><span class="n">is_set</span><span class="p">():</span>
-                <span class="k">try</span><span class="p">:</span>
-                    <span class="c1"># Wait for messages with a timeout to allow checking stop_event</span>
-                    <span class="n">message</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">wait_for</span><span class="p">(</span><span class="n">message_queue</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
-                    <span class="k">yield</span> <span class="n">message</span>
-                <span class="k">except</span> <span class="ne">TimeoutError</span><span class="p">:</span>
-                    <span class="k">continue</span>
-        <span class="k">finally</span><span class="p">:</span>
-            <span class="c1"># Clean up</span>
-            <span class="n">stop_event</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
-            <span class="k">await</span> <span class="n">socket_client</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
-            <span class="n">socket_task</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_socket_listener</span><span class="p">(</span><span class="n">handle_message</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="k">await</span> <span class="n">socket_task</span>
-            <span class="k">except</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">:</span>
-                <span class="k">pass</span></div>
+                <span class="k">while</span> <span class="ow">not</span> <span class="n">stop_event</span><span class="o">.</span><span class="n">is_set</span><span class="p">():</span>
+                    <span class="k">try</span><span class="p">:</span>
+                        <span class="c1"># Wait for messages with a timeout to allow checking stop_event</span>
+                        <span class="n">message</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">wait_for</span><span class="p">(</span><span class="n">message_queue</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
+                        <span class="k">yield</span> <span class="n">message</span>
+                    <span class="k">except</span> <span class="ne">TimeoutError</span><span class="p">:</span>
+                        <span class="k">continue</span>
+            <span class="k">finally</span><span class="p">:</span>
+                <span class="n">stop_event</span><span class="o">.</span><span class="n">set</span><span class="p">()</span></div>
+
+
+    <span class="nd">@asynccontextmanager</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_socket_listener</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">listener</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Give a listener each Socket Mode request for the length of the block.</span>
+
+<span class="sd">        Slack sends a request to only one of an app's connections, so the event</span>
+<span class="sd">        and interaction streams share one: the first listener opens it and the</span>
+<span class="sd">        last one to leave closes it. Each request is acknowledged once, before</span>
+<span class="sd">        the listeners see it.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">app_token</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Socket Mode requires an app token (xapp-...). Set app_token in SlackConfig to enable streaming."</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">slack_sdk.socket_mode.aiohttp</span><span class="w"> </span><span class="kn">import</span> <span class="n">SocketModeClient</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">slack_sdk.socket_mode.response</span><span class="w"> </span><span class="kn">import</span> <span class="n">SocketModeResponse</span>
+        <span class="k">except</span> <span class="ne">ImportError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"slack_sdk socket_mode required for streaming: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">. Install with: pip install slack_sdk[socket_mode]"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
+
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_socket_client</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">listeners</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+
+            <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">dispatch</span><span class="p">(</span><span class="n">client</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">req</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">send_socket_mode_response</span><span class="p">(</span><span class="n">SocketModeResponse</span><span class="p">(</span><span class="n">envelope_id</span><span class="o">=</span><span class="n">req</span><span class="o">.</span><span class="n">envelope_id</span><span class="p">))</span>
+                <span class="k">for</span> <span class="n">each</span> <span class="ow">in</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">listeners</span><span class="p">):</span>
+                    <span class="k">await</span> <span class="n">each</span><span class="p">(</span><span class="n">req</span><span class="p">)</span>
+
+            <span class="c1"># Use app_token_str to get the actual token value</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_socket_client</span> <span class="o">=</span> <span class="n">SocketModeClient</span><span class="p">(</span><span class="n">app_token</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">app_token_str</span><span class="p">,</span> <span class="n">web_client</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_async_client</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_socket_client</span><span class="o">.</span><span class="n">socket_mode_request_listeners</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">dispatch</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_socket_listeners</span> <span class="o">=</span> <span class="n">listeners</span>
+            <span class="n">listeners</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">listener</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_socket_task</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_socket_client</span><span class="o">.</span><span class="n">connect</span><span class="p">())</span>
+            <span class="c1"># Wait for the socket connection to be established</span>
+            <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_socket_listeners</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">listener</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">yield</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_socket_listeners</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">listener</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_socket_listeners</span><span class="p">:</span>
+                <span class="n">client</span><span class="p">,</span> <span class="n">task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_socket_client</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_socket_task</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_socket_client</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_socket_task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_socket_listeners</span> <span class="o">=</span> <span class="kc">None</span>
+                <span class="k">await</span> <span class="n">client</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+                <span class="n">task</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+                <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">):</span>
+                    <span class="k">await</span> <span class="n">task</span>
+
+<div class="viewcode-block" id="SlackBackend.stream_interactions">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.slack.backend.SlackBackend.stream_interactions">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_interactions</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Interaction</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Stream presses of buttons and choices from menus in real-time using Socket Mode.</span>
+
+<span class="sd">        Each action in a ``block_actions`` payload is an</span>
+<span class="sd">        :class:`~chatom.base.Interaction`. Its ``response_token`` is the</span>
+<span class="sd">        payload's ``response_url``. The app needs interactivity enabled.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            channel: Optional channel to filter interactions (ID string or Channel object).</span>
+
+<span class="sd">        Yields:</span>
+<span class="sd">            Interaction: Each interaction as it arrives.</span>
+<span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
+        <span class="n">channel_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span> <span class="k">if</span> <span class="n">channel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">queue</span><span class="p">:</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">[</span><span class="n">Interaction</span><span class="p">]</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">()</span>
+
+        <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">handle_interaction</span><span class="p">(</span><span class="n">req</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">req</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"interactive"</span><span class="p">:</span>
+                <span class="k">for</span> <span class="n">interaction</span> <span class="ow">in</span> <span class="n">_slack_interactions</span><span class="p">(</span><span class="n">req</span><span class="o">.</span><span class="n">payload</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">):</span>
+                    <span class="c1"># The channel's name, as a message from the stream has it</span>
+                    <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+                        <span class="n">interaction</span><span class="o">.</span><span class="n">channel</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_fetch_channel_by_id</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">channel_id</span><span class="p">)</span> <span class="ow">or</span> <span class="n">interaction</span><span class="o">.</span><span class="n">channel</span>
+                    <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">interaction</span><span class="p">)</span>
+
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_socket_listener</span><span class="p">(</span><span class="n">handle_interaction</span><span class="p">):</span>
+            <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">get</span><span class="p">()</span></div>
 </div>
 
 </pre></div>

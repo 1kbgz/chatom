@@ -296,11 +296,10 @@
 <span class="p">)</span>
 
 <span class="n">text</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">render_for</span><span class="p">(</span><span class="n">backend</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-<span class="n">components</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">get_components</span><span class="p">(</span><span class="n">backend</span><span class="o">.</span><span class="n">get_format</span><span class="p">())</span>
-<span class="k">await</span> <span class="n">backend</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span><span class="n">channel</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">components</span><span class="o">=</span><span class="n">components</span><span class="p">)</span>
+<span class="k">await</span> <span class="n">backend</span><span class="o">.</span><span class="n">send_message</span><span class="p">(</span><span class="n">channel</span><span class="p">,</span> <span class="n">text</span><span class="p">,</span> <span class="n">components</span><span class="o">=</span><span class="n">message</span><span class="o">.</span><span class="n">components</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>Backend SDKs use different payload keyword names. Consult the concrete backend’s send method when passing structured components.</p>
+<p><code class="docutils literal notranslate"><span class="pre">send_message</span></code> takes the components as a <code class="docutils literal notranslate"><span class="pre">ComponentContainer</span></code> or as the list <code class="docutils literal notranslate"><span class="pre">get_components</span></code> returns, and gives them to the platform in its own form: Slack blocks, a Discord view, a Telegram inline keyboard, or a Symphony form in the message. Telegram has buttons only, so a menu is left out there. Matrix, Zulip, and IRC have no components and ignore them.</p>
 </section>
 <section id="register-handlers">
 <h2>Register handlers<a class="headerlink" href="#register-handlers" title="Link to this heading">¶</a></h2>
@@ -322,10 +321,18 @@
 </section>
 <section id="dispatch-interactions">
 <h2>Dispatch interactions<a class="headerlink" href="#dispatch-interactions" title="Link to this heading">¶</a></h2>
-<p>No built-in backend implements <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.BackendBase.stream_interactions()</span></code> yet; it raises <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>. Build a <code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.Interaction</span></code> from the event your platform delivers, such as a Slack <code class="docutils literal notranslate"><span class="pre">block_actions</span></code> payload or a Discord component interaction, and dispatch it:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">await</span> <span class="n">registry</span><span class="o">.</span><span class="n">dispatch</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
+<p>The Slack, Discord, Telegram, and Symphony backends implement <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.BackendBase.stream_interactions()</span></code>, which yields an <code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.Interaction</span></code> for each press of a button or choice from a menu:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">async</span> <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">backend</span><span class="o">.</span><span class="n">stream_interactions</span><span class="p">():</span>
+    <span class="k">await</span> <span class="n">registry</span><span class="o">.</span><span class="n">dispatch</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">event.action_id</span></code> is the component’s action ID on every backend. The interaction stream uses the same connection as <code class="docutils literal notranslate"><span class="pre">stream_messages</span></code>, so both can run at once.</p>
+<ul class="simple">
+<li><p>Slack needs an app token and interactivity enabled. <code class="docutils literal notranslate"><span class="pre">event.response_token</span></code> is the payload’s <code class="docutils literal notranslate"><span class="pre">response_url</span></code>.</p></li>
+<li><p>Discord and Telegram expect an answer to each interaction, so the stream acknowledges it without changing the message.</p></li>
+<li><p>Symphony accepts elements only inside a form, so components are rendered in one. Set <code class="docutils literal notranslate"><span class="pre">form_id</span></code> on the <code class="xref py py-class docutils literal notranslate"><span class="pre">chatom.format.ComponentContainer</span></code> to tell the forms of different messages apart. It comes back as <code class="docutils literal notranslate"><span class="pre">event.metadata[&quot;form_id&quot;]</span></code>, with the form’s values in <code class="docutils literal notranslate"><span class="pre">event.metadata[&quot;form_values&quot;]</span></code>.</p></li>
+</ul>
+<p>On Matrix, Zulip, and IRC <code class="docutils literal notranslate"><span class="pre">stream_interactions</span></code> raises <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>.</p>
 <p>Use <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.InteractionRegistry.register_default()</span></code> for unmatched action IDs and <code class="xref py py-meth docutils literal notranslate"><span class="pre">chatom.InteractionRegistry.unregister()</span></code> when a handler is no longer active.</p>
 </section>
 </section>

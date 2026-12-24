@@ -678,6 +678,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.table</span><span class="w"> </span><span class="kn">import</span> <span class="n">Table</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.text</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">Bold</span><span class="p">,</span>
+    <span class="n">Callout</span><span class="p">,</span>
+    <span class="n">CalloutKind</span><span class="p">,</span>
     <span class="n">ChannelMention</span><span class="p">,</span>
     <span class="n">Code</span><span class="p">,</span>
     <span class="n">CodeBlock</span><span class="p">,</span>
@@ -1303,6 +1305,21 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">quote</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"MessageBuilder"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Add a block quote."""</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_content</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Quote</span><span class="p">(</span><span class="n">child</span><span class="o">=</span><span class="n">Text</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="n">content</span><span class="p">)))</span>
+        <span class="k">return</span> <span class="bp">self</span></div>
+
+
+<div class="viewcode-block" id="MessageBuilder.callout">
+<a class="viewcode-back" href="../../../docs/src/api-format.html#chatom.format.message.MessageBuilder.callout">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">callout</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">kind</span><span class="p">:</span> <span class="n">CalloutKind</span> <span class="o">=</span> <span class="n">CalloutKind</span><span class="o">.</span><span class="n">NOTE</span><span class="p">,</span>
+        <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">emoji</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">accent</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"MessageBuilder"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Add a note, tip, important point, warning or caution."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_content</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Callout</span><span class="p">(</span><span class="n">child</span><span class="o">=</span><span class="n">Text</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="n">content</span><span class="p">),</span> <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">emoji</span><span class="o">=</span><span class="n">emoji</span><span class="p">,</span> <span class="n">accent</span><span class="o">=</span><span class="n">accent</span><span class="p">))</span>
         <span class="k">return</span> <span class="bp">self</span></div>
 
 

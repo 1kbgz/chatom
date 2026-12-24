@@ -674,10 +674,11 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncIterator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncGenerator</span><span class="p">,</span> <span class="n">AsyncIterator</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.error</span><span class="w"> </span><span class="kn">import</span> <span class="n">HTTPError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.parse</span><span class="w"> </span><span class="kn">import</span> <span class="n">quote</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">urllib.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">Request</span><span class="p">,</span> <span class="n">urlopen</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">Field</span><span class="p">,</span> <span class="n">model_validator</span>
@@ -692,11 +693,15 @@ window.runMermaid = runMermaid;</script>
     <span class="n">Channel</span><span class="p">,</span>
     <span class="n">Emoji</span><span class="p">,</span>
     <span class="n">Image</span><span class="p">,</span>
+    <span class="n">Interaction</span><span class="p">,</span>
+    <span class="n">InteractionType</span><span class="p">,</span>
     <span class="n">Message</span><span class="p">,</span>
     <span class="n">MessageReference</span><span class="p">,</span>
     <span class="n">MessageType</span><span class="p">,</span>
     <span class="n">Presence</span><span class="p">,</span>
     <span class="n">PresenceStatus</span> <span class="k">as</span> <span class="n">BasePresenceStatus</span><span class="p">,</span>
+    <span class="n">ReactionEvent</span><span class="p">,</span>
+    <span class="n">ReactionEventType</span><span class="p">,</span>
     <span class="n">User</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..format.variant</span><span class="w"> </span><span class="kn">import</span> <span class="n">Format</span>
@@ -763,6 +768,7 @@ window.runMermaid = runMermaid;</script>
 <span class="c1"># again. The BDK signs in again only after a 401; the agent can instead answer 400</span>
 <span class="c1"># "Failed to lookup user" for every message with a mention.</span>
 <span class="n">_SESSION_ERRORS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Failed to lookup user"</span><span class="p">,</span> <span class="s2">"Can't retrieve session"</span><span class="p">)</span>
+<span class="n">_SERVICE_ACCOUNT</span> <span class="o">=</span> <span class="s2">"SYSTEM"</span>  <span class="c1"># account type of a bot; a person's is NORMAL</span>
 <span class="n">_LOOKUP_FAILED</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s1">'Failed to lookup user </span><span class="se">\\</span><span class="s1">?"(\d+)'</span><span class="p">)</span>
 
 
@@ -808,6 +814,13 @@ window.runMermaid = runMermaid;</script>
     <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">):</span>
         <span class="n">reason</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">reason</span> <span class="ow">or</span> <span class="n">body</span> <span class="ow">or</span> <span class="n">error</span><span class="p">)[:</span><span class="mi">300</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_user_field</span><span class="p">(</span><span class="n">user_data</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Read a field of a Symphony user, which a detail record keeps under its attributes."""</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">user_data</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">user_data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">user_data</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">getattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">user_data</span><span class="p">,</span> <span class="s2">"user_attributes"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="n">name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_symphony_attachments</span><span class="p">(</span><span class="n">attachments_info</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">stream_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">message_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Attachment</span><span class="p">]:</span>
@@ -896,6 +909,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">_bdk</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">_bot_user_id_int</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">_bot_user_name_cached</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">_datafeed_task</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">_datafeed_listeners</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
 
     <span class="nd">@model_validator</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"after"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_declare_reaction_capability</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"SymphonyBackend"</span><span class="p">:</span>
@@ -1141,11 +1156,15 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span> <span class="ow">and</span> <span class="n">username</span> <span class="ow">and</span> <span class="s2">"@"</span> <span class="ow">in</span> <span class="n">username</span><span class="p">:</span>
                 <span class="n">email</span> <span class="o">=</span> <span class="n">username</span>
 
+            <span class="n">account_type</span> <span class="o">=</span> <span class="n">_user_field</span><span class="p">(</span><span class="n">user_data</span><span class="p">,</span> <span class="s2">"account_type"</span><span class="p">)</span>
             <span class="n">user</span> <span class="o">=</span> <span class="n">SymphonyUser</span><span class="p">(</span>
                 <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">uid</span><span class="p">),</span>
                 <span class="n">name</span><span class="o">=</span><span class="n">display_name</span> <span class="ow">or</span> <span class="n">username</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
                 <span class="n">handle</span><span class="o">=</span><span class="n">username</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
                 <span class="n">email</span><span class="o">=</span><span class="n">email</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                <span class="n">department</span><span class="o">=</span><span class="n">_user_field</span><span class="p">(</span><span class="n">user_data</span><span class="p">,</span> <span class="s2">"department"</span><span class="p">),</span>
+                <span class="n">account_type</span><span class="o">=</span><span class="n">account_type</span><span class="p">,</span>
+                <span class="n">is_bot</span><span class="o">=</span><span class="n">account_type</span> <span class="o">==</span> <span class="n">_SERVICE_ACCOUNT</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">user</span>
@@ -1159,15 +1178,18 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        ``get_user_detail`` is an admin endpoint and returns 403 for a bot</span>
 <span class="sd">        without admin entitlements, which is the normal case on a shared pod.</span>
 <span class="sd">        ``list_users_by_ids`` carries the same fields and needs no privileges,</span>
-<span class="sd">        so it is tried first and the admin call is only a fallback.</span>
+<span class="sd">        so it is tried first and the admin call is only a fallback. The bot's</span>
+<span class="sd">        own pod is searched before the directory, which leaves out the</span>
+<span class="sd">        department.</span>
 <span class="sd">        """</span>
-        <span class="k">try</span><span class="p">:</span>
-            <span class="n">results</span> <span class="o">=</span> <span class="k">await</span> <span class="n">user_service</span><span class="o">.</span><span class="n">list_users_by_ids</span><span class="p">([</span><span class="n">user_id</span><span class="p">])</span>
-            <span class="n">users</span> <span class="o">=</span> <span class="n">results</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"users"</span><span class="p">,</span> <span class="p">[])</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="s2">"users"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
-            <span class="k">if</span> <span class="n">users</span><span class="p">:</span>
-                <span class="k">return</span> <span class="n">users</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001, S110</span>
-            <span class="k">pass</span>
+        <span class="k">for</span> <span class="n">local</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">results</span> <span class="o">=</span> <span class="k">await</span> <span class="n">user_service</span><span class="o">.</span><span class="n">list_users_by_ids</span><span class="p">([</span><span class="n">user_id</span><span class="p">],</span> <span class="n">local</span><span class="o">=</span><span class="n">local</span><span class="p">)</span>
+                <span class="n">users</span> <span class="o">=</span> <span class="n">results</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"users"</span><span class="p">,</span> <span class="p">[])</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">results</span><span class="p">,</span> <span class="s2">"users"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]</span>
+                <span class="k">if</span> <span class="n">users</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="n">users</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001, S110</span>
+                <span class="k">pass</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="k">return</span> <span class="k">await</span> <span class="n">user_service</span><span class="o">.</span><span class="n">get_user_detail</span><span class="p">(</span><span class="n">user_id</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
@@ -1204,11 +1226,15 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">email</span> <span class="ow">and</span> <span class="n">username</span> <span class="ow">and</span> <span class="s2">"@"</span> <span class="ow">in</span> <span class="n">username</span><span class="p">:</span>
                 <span class="n">email</span> <span class="o">=</span> <span class="n">username</span>
 
+            <span class="n">account_type</span> <span class="o">=</span> <span class="n">_user_field</span><span class="p">(</span><span class="n">user_data</span><span class="p">,</span> <span class="s2">"account_type"</span><span class="p">)</span>
             <span class="n">user</span> <span class="o">=</span> <span class="n">SymphonyUser</span><span class="p">(</span>
                 <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">uid</span><span class="p">),</span>
-                <span class="n">name</span><span class="o">=</span><span class="n">display_name</span> <span class="ow">or</span> <span class="n">username</span><span class="p">,</span>
-                <span class="n">handle</span><span class="o">=</span><span class="n">username</span><span class="p">,</span>
+                <span class="n">name</span><span class="o">=</span><span class="n">display_name</span> <span class="ow">or</span> <span class="n">username</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                <span class="n">handle</span><span class="o">=</span><span class="n">username</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
                 <span class="n">email</span><span class="o">=</span><span class="n">email</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                <span class="n">department</span><span class="o">=</span><span class="n">_user_field</span><span class="p">(</span><span class="n">user_data</span><span class="p">,</span> <span class="s2">"department"</span><span class="p">),</span>
+                <span class="n">account_type</span><span class="o">=</span><span class="n">account_type</span><span class="p">,</span>
+                <span class="n">is_bot</span><span class="o">=</span><span class="n">account_type</span> <span class="o">==</span> <span class="n">_SERVICE_ACCOUNT</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">user</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">user</span>
@@ -1442,9 +1468,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        return the most recent *limit* of them, newest-first.</span>
 
 <span class="sd">        Symphony's ``list_messages`` returns oldest-first from a ``since``</span>
-<span class="sd">        timestamp, so we skip-paginate a lower bound to fetch all messages,</span>
-<span class="sd">        widening the lower bound in growing windows when the caller gave no</span>
-<span class="sd">        ``after`` bound.</span>
+<span class="sd">        timestamp, so each later page is asked for from the newest message</span>
+<span class="sd">        already held (some pods ignore ``skip``), widening the lower bound in</span>
+<span class="sd">        growing windows when the caller gave no ``after`` bound.</span>
 <span class="sd">        """</span>
         <span class="n">message_service</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">messages</span><span class="p">()</span>
         <span class="n">now_ms</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span><span class="o">.</span><span class="n">timestamp</span><span class="p">()</span> <span class="o">*</span> <span class="mi">1000</span><span class="p">)</span>
@@ -1452,25 +1478,27 @@ window.runMermaid = runMermaid;</script>
         <span class="n">max_backstop_ms</span> <span class="o">=</span> <span class="n">now_ms</span> <span class="o">-</span> <span class="nb">int</span><span class="p">(</span><span class="n">timedelta</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="mi">90</span><span class="p">)</span><span class="o">.</span><span class="n">total_seconds</span><span class="p">()</span> <span class="o">*</span> <span class="mi">1000</span><span class="p">)</span>
 
         <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">page_from</span><span class="p">(</span><span class="n">start_ms</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
-<span class="w">            </span><span class="sd">"""Fetch ALL messages at/after ``start_ms`` via skip pagination."""</span>
+<span class="w">            </span><span class="sd">"""Fetch ALL messages at/after ``start_ms``, paging by time."""</span>
             <span class="n">collected</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
-            <span class="n">skip</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="n">seen</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+            <span class="n">since</span> <span class="o">=</span> <span class="n">start_ms</span>
             <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
                 <span class="k">try</span><span class="p">:</span>
                     <span class="n">batch</span> <span class="o">=</span> <span class="k">await</span> <span class="n">message_service</span><span class="o">.</span><span class="n">list_messages</span><span class="p">(</span>
                         <span class="n">stream_id</span><span class="o">=</span><span class="n">channel_id</span><span class="p">,</span>
-                        <span class="n">since</span><span class="o">=</span><span class="n">start_ms</span><span class="p">,</span>
-                        <span class="n">skip</span><span class="o">=</span><span class="n">skip</span><span class="p">,</span>
+                        <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">,</span>
                         <span class="n">limit</span><span class="o">=</span><span class="n">page_limit</span><span class="p">,</span>
                     <span class="p">)</span>
                 <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
                     <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Failed to fetch messages: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">e</span>
-                <span class="k">if</span> <span class="ow">not</span> <span class="n">batch</span><span class="p">:</span>
+                <span class="n">new</span> <span class="o">=</span> <span class="p">[</span><span class="n">msg</span> <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="n">batch</span> <span class="k">if</span> <span class="n">msg</span><span class="o">.</span><span class="n">message_id</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">]</span>
+                <span class="n">seen</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">message_id</span> <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="n">new</span><span class="p">)</span>
+                <span class="n">collected</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">new</span><span class="p">)</span>
+                <span class="n">newest</span> <span class="o">=</span> <span class="nb">max</span><span class="p">((</span><span class="n">msg</span><span class="o">.</span><span class="n">timestamp</span> <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="n">batch</span><span class="p">),</span> <span class="n">default</span><span class="o">=</span><span class="n">since</span><span class="p">)</span>
+                <span class="c1"># A short page is the last, and so is one that holds nothing new or does not move the time on.</span>
+                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">page_limit</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">new</span> <span class="ow">or</span> <span class="n">newest</span> <span class="o">&lt;=</span> <span class="n">since</span><span class="p">:</span>
                     <span class="k">break</span>
-                <span class="n">collected</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span>
-                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">page_limit</span><span class="p">:</span>
-                    <span class="k">break</span>
-                <span class="n">skip</span> <span class="o">+=</span> <span class="nb">len</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span>
+                <span class="n">since</span> <span class="o">=</span> <span class="n">newest</span>
             <span class="k">return</span> <span class="n">collected</span>
 
         <span class="k">if</span> <span class="n">since_ms</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -1496,9 +1524,16 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">messages</span><span class="p">[:</span><span class="n">limit</span><span class="p">]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_convert_messages</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">messages_data</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Message</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Convert raw V4Message objects to SymphonyMessage instances."""</span>
+<span class="w">        </span><span class="sd">"""Convert raw V4Message objects to SymphonyMessage instances.</span>
+
+<span class="sd">        Symphony returns some messages without their text, a deleted post for</span>
+<span class="sd">        one. Those are left out.</span>
+<span class="sd">        """</span>
         <span class="n">messages</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Message</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">msg</span> <span class="ow">in</span> <span class="n">messages_data</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"message"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Left out a message in </span><span class="si">%s</span><span class="s2"> that Symphony returned without its text"</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">)</span>
+                <span class="k">continue</span>
             <span class="n">data</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"data"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
             <span class="n">author</span> <span class="o">=</span> <span class="kc">None</span>
             <span class="k">if</span> <span class="n">msg</span><span class="o">.</span><span class="n">user</span><span class="p">:</span>
@@ -2357,6 +2392,65 @@ window.runMermaid = runMermaid;</script>
         <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_post_reaction</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">channel</span><span class="p">)</span></div>
 
 
+<div class="viewcode-block" id="SymphonyBackend.fetch_reactions">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.symphony.backend.SymphonyBackend.fetch_reactions">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">fetch_reactions</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">message</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Message</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ReactionEvent</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Fetch the reactions on a message.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            message: The message to read reactions from (ID string or Message object).</span>
+<span class="sd">            channel: The stream containing the message (not used).</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            One added-reaction event per user and emoji, oldest first.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            NotImplementedError: Unless ``use_internal_reactions`` is set.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">use_internal_reactions</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
+                <span class="s2">"Symphony's public Agent and Pod REST APIs expose no endpoint for a bot to read reactions. Set "</span>
+                <span class="s2">"SymphonyConfig.use_internal_reactions to opt in to the internal maestro service, which is not part of "</span>
+                <span class="s2">"Symphony's published API and may change without notice."</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Not connected to Symphony. Call connect() first."</span><span class="p">)</span>
+        <span class="n">message_id</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">id</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">message</span><span class="p">,</span> <span class="n">Message</span><span class="p">)</span> <span class="k">else</span> <span class="n">message</span>
+
+        <span class="n">session_token</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">_bot_session</span><span class="o">.</span><span class="n">session_token</span>
+        <span class="n">url</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">scheme</span><span class="si">}</span><span class="s2">://</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">host</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">port</span><span class="si">}{</span><span class="bp">self</span><span class="o">.</span><span class="n">_REACTIONS_PATH</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">request</span> <span class="o">=</span> <span class="n">Request</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">url</span><span class="si">}</span><span class="s2">?initialMessageId=</span><span class="si">{</span><span class="n">quote</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_standard_base64_message_id</span><span class="p">(</span><span class="n">message_id</span><span class="p">),</span><span class="w"> </span><span class="n">safe</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">headers</span><span class="o">=</span><span class="p">{</span><span class="s2">"Accept"</span><span class="p">:</span> <span class="s2">"application/json"</span><span class="p">,</span> <span class="s2">"sessionToken"</span><span class="p">:</span> <span class="n">session_token</span><span class="p">},</span>
+        <span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">_get</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">urlopen</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">timeout</span><span class="p">)</span> <span class="k">as</span> <span class="n">response</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">response</span><span class="o">.</span><span class="n">read</span><span class="p">()</span> <span class="ow">or</span> <span class="sa">b</span><span class="s2">"</span><span class="si">{}</span><span class="s2">"</span><span class="p">)</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">=</span> <span class="p">(</span><span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">to_thread</span><span class="p">(</span><span class="n">_get</span><span class="p">))</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"reactions"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+        <span class="k">except</span> <span class="n">HTTPError</span> <span class="k">as</span> <span class="n">exc</span><span class="p">:</span>
+            <span class="n">detail</span> <span class="o">=</span> <span class="n">exc</span><span class="o">.</span><span class="n">read</span><span class="p">()</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Symphony reaction request failed (</span><span class="si">{</span><span class="n">exc</span><span class="o">.</span><span class="n">code</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">detail</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">exc</span>
+
+        <span class="n">added</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">((</span><span class="n">entry</span><span class="p">[</span><span class="s2">"ts"</span><span class="p">],</span> <span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"userId"</span><span class="p">]),</span> <span class="n">emoji</span><span class="p">)</span> <span class="k">for</span> <span class="n">emoji</span><span class="p">,</span> <span class="n">entries</span> <span class="ow">in</span> <span class="n">found</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">[</span>
+            <span class="n">ReactionEvent</span><span class="p">(</span>
+                <span class="n">user</span><span class="o">=</span><span class="n">SymphonyUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">user_id</span><span class="p">),</span>
+                <span class="n">emoji</span><span class="o">=</span><span class="n">Emoji</span><span class="p">(</span><span class="n">unicode</span><span class="o">=</span><span class="n">emoji</span><span class="p">),</span>
+                <span class="n">event_type</span><span class="o">=</span><span class="n">ReactionEventType</span><span class="o">.</span><span class="n">ADDED</span><span class="p">,</span>
+                <span class="n">timestamp</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">fromtimestamp</span><span class="p">(</span><span class="n">ts</span> <span class="o">/</span> <span class="mi">1000</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="n">UTC</span><span class="p">),</span>
+                <span class="n">backend</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+            <span class="p">)</span>
+            <span class="k">for</span> <span class="n">ts</span><span class="p">,</span> <span class="n">user_id</span><span class="p">,</span> <span class="n">emoji</span> <span class="ow">in</span> <span class="n">added</span>
+        <span class="p">]</span></div>
+
+
 <div class="viewcode-block" id="SymphonyBackend.mention_user">
 <a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.symphony.backend.SymphonyBackend.mention_user">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">mention_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">user</span><span class="p">:</span> <span class="n">User</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -2746,8 +2840,6 @@ window.runMermaid = runMermaid;</script>
 
                 <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_queue</span><span class="o">.</span><span class="n">put</span><span class="p">(</span><span class="n">_attach_reply</span><span class="p">(</span><span class="n">symphony_msg</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">msg</span><span class="p">,</span> <span class="s2">"parent_message_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)))</span>
 
-        <span class="c1"># Set up the datafeed</span>
-        <span class="n">datafeed_loop</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">datafeed</span><span class="p">()</span>
         <span class="n">collector</span> <span class="o">=</span> <span class="n">MessageCollector</span><span class="p">(</span>
             <span class="n">message_queue</span><span class="p">,</span>
             <span class="n">channel_id</span><span class="p">,</span>
@@ -2757,28 +2849,99 @@ window.runMermaid = runMermaid;</script>
             <span class="n">skip_own</span><span class="p">,</span>
             <span class="n">skip_history</span><span class="p">,</span>
         <span class="p">)</span>
-        <span class="n">datafeed_loop</span><span class="o">.</span><span class="n">subscribe</span><span class="p">(</span><span class="n">collector</span><span class="p">)</span>
 
-        <span class="c1"># Start datafeed in background</span>
-        <span class="n">datafeed_task</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="n">datafeed_loop</span><span class="o">.</span><span class="n">start</span><span class="p">())</span>
-
-        <span class="k">try</span><span class="p">:</span>
-            <span class="k">while</span> <span class="ow">not</span> <span class="n">stop_event</span><span class="o">.</span><span class="n">is_set</span><span class="p">():</span>
-                <span class="k">try</span><span class="p">:</span>
-                    <span class="c1"># Wait for messages with a timeout to allow checking stop_event</span>
-                    <span class="n">message</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">wait_for</span><span class="p">(</span><span class="n">message_queue</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
-                    <span class="k">yield</span> <span class="n">message</span>
-                <span class="k">except</span> <span class="ne">TimeoutError</span><span class="p">:</span>
-                    <span class="k">continue</span>
-        <span class="k">finally</span><span class="p">:</span>
-            <span class="c1"># Clean up</span>
-            <span class="n">stop_event</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
-            <span class="k">await</span> <span class="n">datafeed_loop</span><span class="o">.</span><span class="n">stop</span><span class="p">()</span>
-            <span class="n">datafeed_task</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_datafeed_listener</span><span class="p">(</span><span class="n">collector</span><span class="p">):</span>
             <span class="k">try</span><span class="p">:</span>
-                <span class="k">await</span> <span class="n">datafeed_task</span>
-            <span class="k">except</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">:</span>
-                <span class="k">pass</span></div>
+                <span class="k">while</span> <span class="ow">not</span> <span class="n">stop_event</span><span class="o">.</span><span class="n">is_set</span><span class="p">():</span>
+                    <span class="k">try</span><span class="p">:</span>
+                        <span class="c1"># Wait for messages with a timeout to allow checking stop_event</span>
+                        <span class="n">message</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">wait_for</span><span class="p">(</span><span class="n">message_queue</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
+                        <span class="k">yield</span> <span class="n">message</span>
+                    <span class="k">except</span> <span class="ne">TimeoutError</span><span class="p">:</span>
+                        <span class="k">continue</span>
+            <span class="k">finally</span><span class="p">:</span>
+                <span class="n">stop_event</span><span class="o">.</span><span class="n">set</span><span class="p">()</span></div>
+
+
+    <span class="nd">@contextlib</span><span class="o">.</span><span class="n">asynccontextmanager</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_datafeed_listener</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">listener</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Subscribe a listener to the datafeed for the length of the block.</span>
+
+<span class="sd">        The BDK has one datafeed loop, which the message and interaction</span>
+<span class="sd">        streams share: the first listener starts it and the last one to leave</span>
+<span class="sd">        stops it.</span>
+<span class="sd">        """</span>
+        <span class="n">datafeed_loop</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span><span class="o">.</span><span class="n">datafeed</span><span class="p">()</span>
+        <span class="n">datafeed_loop</span><span class="o">.</span><span class="n">subscribe</span><span class="p">(</span><span class="n">listener</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_datafeed_task</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_datafeed_task</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="n">datafeed_loop</span><span class="o">.</span><span class="n">start</span><span class="p">())</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_datafeed_listeners</span> <span class="o">+=</span> <span class="mi">1</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">yield</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="n">datafeed_loop</span><span class="o">.</span><span class="n">unsubscribe</span><span class="p">(</span><span class="n">listener</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_datafeed_listeners</span> <span class="o">-=</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_datafeed_listeners</span><span class="p">:</span>
+                <span class="n">datafeed_task</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_datafeed_task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_datafeed_task</span><span class="p">,</span> <span class="kc">None</span>
+                <span class="k">await</span> <span class="n">datafeed_loop</span><span class="o">.</span><span class="n">stop</span><span class="p">()</span>
+                <span class="n">datafeed_task</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+                <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">):</span>
+                    <span class="k">await</span> <span class="n">datafeed_task</span>
+
+<div class="viewcode-block" id="SymphonyBackend.stream_interactions">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.symphony.backend.SymphonyBackend.stream_interactions">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_interactions</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Interaction</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Stream Symphony Elements actions, such as a press of a button in a form the bot posted.</span>
+
+<span class="sd">        Each is an :class:`~chatom.base.Interaction` whose ``action_id`` is the</span>
+<span class="sd">        name of the button pressed. Its ``metadata`` holds the id of the form</span>
+<span class="sd">        (``form_id``) and the values submitted with it (``form_values``).</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            channel: Optional stream to filter actions (ID string or Channel object).</span>
+
+<span class="sd">        Yields:</span>
+<span class="sd">            Interaction: Each action as it arrives.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bdk</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Symphony not connected"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">HAS_SYMPHONY</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"symphony-bdk-python required for streaming"</span><span class="p">)</span>
+
+        <span class="n">filter_channel</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">normalize_channel_id</span><span class="p">(</span><span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">))</span> <span class="k">if</span> <span class="n">channel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">queue</span><span class="p">:</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">[</span><span class="n">Interaction</span><span class="p">]</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">()</span>
+        <span class="n">backend</span> <span class="o">=</span> <span class="bp">self</span>
+
+        <span class="k">class</span><span class="w"> </span><span class="nc">ActionCollector</span><span class="p">(</span><span class="n">RealTimeEventListener</span><span class="p">):</span>
+<span class="w">            </span><span class="sd">"""Internal listener that puts Elements actions into the queue."""</span>
+
+            <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">on_symphony_elements_action</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">initiator</span><span class="p">:</span> <span class="n">V4Initiator</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Any</span><span class="p">):</span>
+                <span class="n">stream_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">stream</span><span class="o">.</span><span class="n">stream_id</span>
+                <span class="k">if</span> <span class="n">filter_channel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">backend</span><span class="o">.</span><span class="n">normalize_channel_id</span><span class="p">(</span><span class="n">stream_id</span><span class="p">)</span> <span class="o">!=</span> <span class="n">filter_channel</span><span class="p">:</span>
+                    <span class="k">return</span>
+                <span class="n">values</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">form_values</span> <span class="ow">or</span> <span class="p">{})</span>
+                <span class="n">user</span> <span class="o">=</span> <span class="n">initiator</span><span class="o">.</span><span class="n">user</span>
+                <span class="c1"># The room's name, as a message from the datafeed has it</span>
+                <span class="n">looked_up</span> <span class="o">=</span> <span class="k">await</span> <span class="n">backend</span><span class="o">.</span><span class="n">_fetch_channel_by_id</span><span class="p">(</span><span class="n">stream_id</span><span class="p">)</span>
+                <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">put</span><span class="p">(</span>
+                    <span class="n">Interaction</span><span class="p">(</span>
+                        <span class="nb">type</span><span class="o">=</span><span class="n">InteractionType</span><span class="o">.</span><span class="n">BUTTON</span><span class="p">,</span>
+                        <span class="c1"># Symphony gives the name of the pressed button as the form value `action`</span>
+                        <span class="n">action_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">values</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"action"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)),</span>
+                        <span class="n">user</span><span class="o">=</span><span class="n">SymphonyUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">user_id</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="n">user</span><span class="o">.</span><span class="n">display_name</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span> <span class="k">if</span> <span class="n">user</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                        <span class="n">channel</span><span class="o">=</span><span class="n">SymphonyChannel</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">stream_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="p">(</span><span class="n">looked_up</span><span class="o">.</span><span class="n">name</span> <span class="k">if</span> <span class="n">looked_up</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">),</span>
+                        <span class="n">message_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">form_message_id</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                        <span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+                        <span class="n">metadata</span><span class="o">=</span><span class="p">{</span><span class="s2">"form_id"</span><span class="p">:</span> <span class="n">event</span><span class="o">.</span><span class="n">form_id</span><span class="p">,</span> <span class="s2">"form_values"</span><span class="p">:</span> <span class="n">values</span><span class="p">},</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_datafeed_listener</span><span class="p">(</span><span class="n">ActionCollector</span><span class="p">()):</span>
+            <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">get</span><span class="p">()</span></div>
 </div>
 
 </pre></div>

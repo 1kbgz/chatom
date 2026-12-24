@@ -664,7 +664,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncGenerator</span><span class="p">,</span> <span class="n">AsyncIterator</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span><span class="p">,</span> <span class="n">asynccontextmanager</span><span class="p">,</span> <span class="n">suppress</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">getLogger</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span><span class="p">,</span> <span class="n">cast</span>
@@ -677,6 +677,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">BackendCapabilities</span><span class="p">,</span>
     <span class="n">Channel</span><span class="p">,</span>
     <span class="n">Emoji</span><span class="p">,</span>
+    <span class="n">Interaction</span><span class="p">,</span>
+    <span class="n">InteractionType</span><span class="p">,</span>
     <span class="n">Message</span><span class="p">,</span>
     <span class="n">MessageType</span><span class="p">,</span>
     <span class="n">Presence</span><span class="p">,</span>
@@ -705,6 +707,26 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">reaction</span><span class="p">,</span> <span class="s2">"custom_emoji_id"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">Emoji</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">reaction</span><span class="o">.</span><span class="n">custom_emoji_id</span><span class="p">,</span> <span class="n">is_custom</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">Emoji</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">reaction</span><span class="o">.</span><span class="n">type</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_telegram_keyboard</span><span class="p">(</span><span class="n">rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Build an inline keyboard from action rows in chatom's generic form.</span>
+
+<span class="sd">    Telegram has buttons only, so a menu in a row is left out.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">telegram</span><span class="w"> </span><span class="kn">import</span> <span class="n">InlineKeyboardButton</span><span class="p">,</span> <span class="n">InlineKeyboardMarkup</span>
+
+    <span class="n">keyboard</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="p">[</span>
+            <span class="n">InlineKeyboardButton</span><span class="p">(</span><span class="n">component</span><span class="p">[</span><span class="s2">"label"</span><span class="p">],</span> <span class="n">url</span><span class="o">=</span><span class="n">component</span><span class="p">[</span><span class="s2">"url"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"url"</span><span class="p">)</span>
+            <span class="k">else</span> <span class="n">InlineKeyboardButton</span><span class="p">(</span><span class="n">component</span><span class="p">[</span><span class="s2">"label"</span><span class="p">],</span> <span class="n">callback_data</span><span class="o">=</span><span class="n">component</span><span class="p">[</span><span class="s2">"action_id"</span><span class="p">])</span>
+            <span class="k">for</span> <span class="n">component</span> <span class="ow">in</span> <span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"components"</span><span class="p">,</span> <span class="p">[])</span>
+            <span class="k">if</span> <span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"button"</span>
+        <span class="p">]</span>
+        <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span>
+    <span class="p">]</span>
+    <span class="k">return</span> <span class="n">InlineKeyboardMarkup</span><span class="p">([</span><span class="n">row</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">keyboard</span> <span class="k">if</span> <span class="n">row</span><span class="p">])</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_telegram_reaction_events</span><span class="p">(</span><span class="n">update</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ReactionEvent</span><span class="p">]:</span>
@@ -764,6 +786,10 @@ window.runMermaid = runMermaid;</script>
 
     <span class="c1"># Internal bot instance (set during connect)</span>
     <span class="n">_bot</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="c1"># The one poller of the bot's updates, which the event and interaction streams share</span>
+    <span class="n">_update_task</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">_update_queues</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="c1"># Cached bot info</span>
     <span class="n">_bot_user_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -1071,6 +1097,9 @@ window.runMermaid = runMermaid;</script>
         <span class="n">reply_to_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_extract_reply_to_id</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"reply_to"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">reply_to_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">send_kwargs</span><span class="p">[</span><span class="s2">"reply_to_message_id"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">reply_to_id</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"components"</span><span class="p">):</span>
+            <span class="n">send_kwargs</span><span class="p">[</span><span class="s2">"reply_markup"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_telegram_keyboard</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="s2">"components"</span><span class="p">])</span>
 
         <span class="c1"># Pass through supported kwargs</span>
         <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"disable_notification"</span><span class="p">,</span> <span class="s2">"protect_content"</span><span class="p">):</span>
@@ -1549,9 +1578,71 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">channel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">channel_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span>
 
-        <span class="n">bot_user_id</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot_user_id</span>
-        <span class="n">offset</span> <span class="o">=</span> <span class="mi">0</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_updates</span><span class="p">(</span><span class="n">skip_history</span><span class="p">)</span> <span class="k">as</span> <span class="n">updates</span><span class="p">:</span>
+            <span class="k">while</span> <span class="p">(</span><span class="n">update</span> <span class="o">:=</span> <span class="k">await</span> <span class="n">updates</span><span class="o">.</span><span class="n">get</span><span class="p">())</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">events</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_update_events</span><span class="p">(</span><span class="n">update</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot_user_id</span> <span class="k">if</span> <span class="n">skip_own</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
+                    <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Error handling a Telegram update: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+                    <span class="k">continue</span>
+                <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">events</span><span class="p">:</span>
+                    <span class="k">yield</span> <span class="n">event</span></div>
 
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_update_events</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">update</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">skip_user_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">TelegramMessage</span> <span class="o">|</span> <span class="n">ReactionEvent</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Return the message or the reactions in an update, unless the filters leave them out."""</span>
+        <span class="k">if</span> <span class="n">update</span><span class="o">.</span><span class="n">message_reaction</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">reacted</span> <span class="o">=</span> <span class="n">update</span><span class="o">.</span><span class="n">message_reaction</span>
+            <span class="k">if</span> <span class="n">skip_user_id</span> <span class="ow">and</span> <span class="n">reacted</span><span class="o">.</span><span class="n">user</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">reacted</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">==</span> <span class="n">skip_user_id</span><span class="p">:</span>
+                <span class="k">return</span> <span class="p">[]</span>
+            <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">reacted</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
+                <span class="k">return</span> <span class="p">[]</span>
+            <span class="k">return</span> <span class="p">[</span><span class="o">*</span><span class="n">_telegram_reaction_events</span><span class="p">(</span><span class="n">reacted</span><span class="p">)]</span>
+
+        <span class="n">msg</span> <span class="o">=</span> <span class="n">update</span><span class="o">.</span><span class="n">message</span>
+        <span class="k">if</span> <span class="n">msg</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">skip_user_id</span> <span class="ow">and</span> <span class="n">msg</span><span class="o">.</span><span class="n">from_user</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">from_user</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">==</span> <span class="n">skip_user_id</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">[]</span>
+
+        <span class="n">message</span> <span class="o">=</span> <span class="n">TelegramMessage</span><span class="o">.</span><span class="n">from_telegram_message</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+        <span class="c1"># The Bot API cannot look up users by username, so remember the</span>
+        <span class="c1"># authors seen and resolve @username mentions against them.</span>
+        <span class="k">if</span> <span class="n">message</span><span class="o">.</span><span class="n">author</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">author</span><span class="p">)</span>
+        <span class="n">message</span><span class="o">.</span><span class="n">resolve_username_mentions</span><span class="p">(</span><span class="k">lambda</span> <span class="n">handle</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">get_by_handle</span><span class="p">(</span><span class="n">handle</span><span class="p">))</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">message</span><span class="p">]</span>
+
+    <span class="nd">@asynccontextmanager</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_updates</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">skip_history</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="s2">"asyncio.Queue[Any]"</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Give a queue of the bot's updates for the length of the block; None on it means the updates have ended.</span>
+
+<span class="sd">        Telegram gives a bot's updates to one caller at a time, so the event</span>
+<span class="sd">        and interaction streams share one poller: the first one starts it and</span>
+<span class="sd">        the last one to leave stops it. ``skip_history`` applies when the</span>
+<span class="sd">        poller starts.</span>
+<span class="sd">        """</span>
+        <span class="n">queue</span><span class="p">:</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">[</span><span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">()</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_update_queues</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_update_queues</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_update_queues</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">queue</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_update_task</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_update_task</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_poll_updates</span><span class="p">(</span><span class="n">skip_history</span><span class="p">))</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">yield</span> <span class="n">queue</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_update_queues</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">queue</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_update_queues</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_update_task</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">task</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_update_task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_update_task</span><span class="p">,</span> <span class="kc">None</span>
+                <span class="n">task</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+                <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">):</span>
+                    <span class="k">await</span> <span class="n">task</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_poll_updates</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">skip_history</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Poll Telegram for updates and put each on the queue of each stream."""</span>
+        <span class="n">offset</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="c1"># First call with offset=-1 to skip old updates if skip_history</span>
         <span class="k">if</span> <span class="n">skip_history</span><span class="p">:</span>
             <span class="k">try</span><span class="p">:</span>
@@ -1560,54 +1651,69 @@ window.runMermaid = runMermaid;</script>
                     <span class="n">offset</span> <span class="o">=</span> <span class="n">updates</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">update_id</span> <span class="o">+</span> <span class="mi">1</span>
             <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001, S110</span>
                 <span class="k">pass</span>
-
-        <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">updates</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot</span><span class="o">.</span><span class="n">get_updates</span><span class="p">(</span>
-                    <span class="n">offset</span><span class="o">=</span><span class="n">offset</span><span class="p">,</span>
-                    <span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span>
-                    <span class="n">allowed_updates</span><span class="o">=</span><span class="p">[</span><span class="s2">"message"</span><span class="p">,</span> <span class="s2">"message_reaction"</span><span class="p">],</span>
-                <span class="p">)</span>
-
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">updates</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot</span><span class="o">.</span><span class="n">get_updates</span><span class="p">(</span>
+                        <span class="n">offset</span><span class="o">=</span><span class="n">offset</span><span class="p">,</span>
+                        <span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span>
+                        <span class="n">allowed_updates</span><span class="o">=</span><span class="p">[</span><span class="s2">"message"</span><span class="p">,</span> <span class="s2">"message_reaction"</span><span class="p">,</span> <span class="s2">"callback_query"</span><span class="p">],</span>
+                    <span class="p">)</span>
+                <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
+                    <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Error polling Telegram updates: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+                    <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+                    <span class="k">continue</span>
                 <span class="k">for</span> <span class="n">update</span> <span class="ow">in</span> <span class="n">updates</span><span class="p">:</span>
                     <span class="n">offset</span> <span class="o">=</span> <span class="n">update</span><span class="o">.</span><span class="n">update_id</span> <span class="o">+</span> <span class="mi">1</span>
+                    <span class="k">for</span> <span class="n">queue</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_update_queues</span><span class="p">:</span>
+                        <span class="n">queue</span><span class="o">.</span><span class="n">put_nowait</span><span class="p">(</span><span class="n">update</span><span class="p">)</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_update_task</span> <span class="o">=</span> <span class="kc">None</span>
+            <span class="k">for</span> <span class="n">queue</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_update_queues</span><span class="p">:</span>
+                <span class="n">queue</span><span class="o">.</span><span class="n">put_nowait</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span>
 
-                    <span class="k">if</span> <span class="n">update</span><span class="o">.</span><span class="n">message_reaction</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                        <span class="n">reacted</span> <span class="o">=</span> <span class="n">update</span><span class="o">.</span><span class="n">message_reaction</span>
-                        <span class="k">if</span> <span class="n">skip_own</span> <span class="ow">and</span> <span class="n">reacted</span><span class="o">.</span><span class="n">user</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">reacted</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">==</span> <span class="n">bot_user_id</span><span class="p">:</span>
-                            <span class="k">continue</span>
-                        <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">reacted</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
-                            <span class="k">continue</span>
-                        <span class="k">for</span> <span class="n">reaction</span> <span class="ow">in</span> <span class="n">_telegram_reaction_events</span><span class="p">(</span><span class="n">reacted</span><span class="p">):</span>
-                            <span class="k">yield</span> <span class="n">reaction</span>
-                        <span class="k">continue</span>
+<div class="viewcode-block" id="TelegramBackend.stream_interactions">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.telegram.backend.TelegramBackend.stream_interactions">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_interactions</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Interaction</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Stream presses of inline keyboard buttons in real-time using polling.</span>
 
-                    <span class="k">if</span> <span class="n">update</span><span class="o">.</span><span class="n">message</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-                        <span class="k">continue</span>
+<span class="sd">        Each is an :class:`~chatom.base.Interaction` whose ``action_id`` is the</span>
+<span class="sd">        button's callback data. Telegram shows a progress bar on a pressed</span>
+<span class="sd">        button until its press is answered, so each one is answered here.</span>
 
-                    <span class="n">msg</span> <span class="o">=</span> <span class="n">update</span><span class="o">.</span><span class="n">message</span>
+<span class="sd">        Args:</span>
+<span class="sd">            channel: Optional chat to filter interactions by.</span>
 
-                    <span class="c1"># Skip bot's own messages</span>
-                    <span class="k">if</span> <span class="n">skip_own</span> <span class="ow">and</span> <span class="n">msg</span><span class="o">.</span><span class="n">from_user</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">from_user</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">==</span> <span class="n">bot_user_id</span><span class="p">:</span>
-                        <span class="k">continue</span>
+<span class="sd">        Yields:</span>
+<span class="sd">            Interaction: Each interaction as it arrives.</span>
+<span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_ensure_connected</span><span class="p">()</span>
+        <span class="n">channel_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span> <span class="k">if</span> <span class="n">channel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
 
-                    <span class="c1"># Filter by channel if specified</span>
-                    <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
-                        <span class="k">continue</span>
-
-                    <span class="n">message</span> <span class="o">=</span> <span class="n">TelegramMessage</span><span class="o">.</span><span class="n">from_telegram_message</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
-                    <span class="c1"># The Bot API cannot look up users by username, so remember the</span>
-                    <span class="c1"># authors seen and resolve @username mentions against them.</span>
-                    <span class="k">if</span> <span class="n">message</span><span class="o">.</span><span class="n">author</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                        <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">message</span><span class="o">.</span><span class="n">author</span><span class="p">)</span>
-                    <span class="n">message</span><span class="o">.</span><span class="n">resolve_username_mentions</span><span class="p">(</span><span class="k">lambda</span> <span class="n">handle</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">users</span><span class="o">.</span><span class="n">get_by_handle</span><span class="p">(</span><span class="n">handle</span><span class="p">))</span>
-                    <span class="k">yield</span> <span class="n">message</span>
-
-            <span class="k">except</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">:</span>
-                <span class="k">break</span>
-            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
-                <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Error polling Telegram updates: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
-                <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span></div>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_updates</span><span class="p">(</span><span class="n">skip_history</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">updates</span><span class="p">:</span>
+            <span class="k">while</span> <span class="p">(</span><span class="n">update</span> <span class="o">:=</span> <span class="k">await</span> <span class="n">updates</span><span class="o">.</span><span class="n">get</span><span class="p">())</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">pressed</span> <span class="o">=</span> <span class="n">update</span><span class="o">.</span><span class="n">callback_query</span>
+                <span class="k">if</span> <span class="n">pressed</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">continue</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_bot</span><span class="o">.</span><span class="n">answer_callback_query</span><span class="p">(</span><span class="n">pressed</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001</span>
+                    <span class="n">_log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Could not answer a Telegram button press: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span>
+                <span class="n">chat_id</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">pressed</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="k">if</span> <span class="n">pressed</span><span class="o">.</span><span class="n">message</span> <span class="k">else</span> <span class="s2">""</span>
+                <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="n">chat_id</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
+                    <span class="k">continue</span>
+                <span class="k">yield</span> <span class="n">Interaction</span><span class="p">(</span>
+                    <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">pressed</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                    <span class="nb">type</span><span class="o">=</span><span class="n">InteractionType</span><span class="o">.</span><span class="n">BUTTON</span><span class="p">,</span>
+                    <span class="n">action_id</span><span class="o">=</span><span class="n">pressed</span><span class="o">.</span><span class="n">data</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
+                    <span class="n">user</span><span class="o">=</span><span class="n">TelegramUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">pressed</span><span class="o">.</span><span class="n">from_user</span><span class="o">.</span><span class="n">id</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="n">pressed</span><span class="o">.</span><span class="n">from_user</span><span class="o">.</span><span class="n">full_name</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">),</span>
+                    <span class="n">channel</span><span class="o">=</span><span class="n">TelegramChannel</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="n">chat_id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">pressed</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">title</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span> <span class="k">if</span> <span class="n">chat_id</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                    <span class="n">message_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">pressed</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">message_id</span><span class="p">)</span> <span class="k">if</span> <span class="n">pressed</span><span class="o">.</span><span class="n">message</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span>
+                    <span class="n">backend</span><span class="o">=</span><span class="s2">"telegram"</span><span class="p">,</span>
+                <span class="p">)</span></div>
 </div>
 
 </pre></div>

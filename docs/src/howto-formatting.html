@@ -305,7 +305,7 @@
 <span class="n">content</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">render_for</span><span class="p">(</span><span class="s2">"slack"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>The builder supports text, bold, italic, strikethrough, inline code, code blocks, links, quotes, headings, paragraphs, line breaks, lists, tables, images, attachments, embeds, and arbitrary nodes.</p>
+<p>The builder supports text, bold, italic, strikethrough, inline code, code blocks, links, quotes, callouts, headings, paragraphs, line breaks, lists, tables, images, attachments, embeds, and arbitrary nodes.</p>
 </section>
 <section id="add-a-table">
 <h2>Add a table<a class="headerlink" href="#add-a-table" title="Link to this heading">¶</a></h2>
@@ -340,6 +340,15 @@
 <span class="nb">print</span><span class="p">(</span><span class="n">content</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="s2">"markdown"</span><span class="p">))</span>
 </pre></div>
 </div>
+<p>A callout sets content apart as a note, tip, important point, warning, or caution:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">chatom.format</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callout</span><span class="p">,</span> <span class="n">CalloutKind</span><span class="p">,</span> <span class="n">Text</span>
+
+<span class="n">warning</span> <span class="o">=</span> <span class="n">Callout</span><span class="p">(</span><span class="n">child</span><span class="o">=</span><span class="n">Text</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="s2">"The disk is almost full."</span><span class="p">),</span> <span class="n">kind</span><span class="o">=</span><span class="n">CalloutKind</span><span class="o">.</span><span class="n">WARNING</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Symphony shows it as a card with a colored edge, and the other backends show it as a quote. The text has no color of its own, so it follows the reader’s light or dark theme. Each kind starts with an emoji and its name in bold. Pass <code class="docutils literal notranslate"><span class="pre">emoji</span></code> or <code class="docutils literal notranslate"><span class="pre">title</span></code> to replace either one, or an empty string to leave it out. <code class="docutils literal notranslate"><span class="pre">accent</span></code> replaces the kind’s color with red, orange, yellow, green, blue, purple, cyan, or grey.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Message.from_formatted</span></code> sends a callout at the top level of a message to Slack and Discord as an embed, which they show after the text with the callout’s color on its edge. <code class="docutils literal notranslate"><span class="pre">Callout.to_embed</span></code> returns that embed if you send messages another way.</p>
+<p>A callout can have its own buttons and menus in <code class="docutils literal notranslate"><span class="pre">components</span></code>. Symphony renders them inside the card, and Slack shows them inside the embed. On the other backends <code class="docutils literal notranslate"><span class="pre">Message.from_formatted</span></code> adds them to the components of the message.</p>
 <p>Direct nodes support nested styles, spans, lists, headings, quotes, code, user and channel mentions, emoji, and raw platform markup.</p>
 <p><code class="docutils literal notranslate"><span class="pre">Text</span></code>, code, link text, and table cells are escaped for the target format: <code class="docutils literal notranslate"><span class="pre">&amp;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;</span></code>, and <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> become entities in HTML, Telegram HTML, Symphony MessageML, and Slack mrkdwn, so user-supplied text cannot turn into markup. Use <code class="docutils literal notranslate"><span class="pre">Raw</span></code> for markup you mean to send. Incoming Slack messages are unescaped, so <code class="docutils literal notranslate"><span class="pre">Message.content</span></code> shows what the user typed while Slack’s own markup, such as <code class="docutils literal notranslate"><span class="pre">&lt;&#64;U123&gt;</span></code>, stays as sent.</p>
 </section>
@@ -398,11 +407,11 @@
 <span class="p">)</span>
 <span class="n">message</span><span class="o">.</span><span class="n">add_embed</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Release 2.4"</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"All checks passed"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="mh">0x2E7D32</span><span class="p">)</span>
 
-<span class="n">components</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">get_components</span><span class="p">(</span><span class="s2">"slack_markdown"</span><span class="p">)</span>
+<span class="n">components</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">get_components</span><span class="p">(</span><span class="s2">"slack-markdown"</span><span class="p">)</span>
 <span class="n">embeds</span> <span class="o">=</span> <span class="n">message</span><span class="o">.</span><span class="n">get_embeds_for</span><span class="p">(</span><span class="s2">"discord"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>Send rendered text and structured payloads using the keyword arguments expected by the selected backend.</p>
+<p><code class="docutils literal notranslate"><span class="pre">send_message</span></code> takes both as they are: <code class="docutils literal notranslate"><span class="pre">components=message.components</span></code> and <code class="docutils literal notranslate"><span class="pre">embeds=[item.embed</span> <span class="pre">for</span> <span class="pre">item</span> <span class="pre">in</span> <span class="pre">message.embeds]</span></code>. Slack and Discord show an embed themselves, and the other backends get it as text after the content. <code class="docutils literal notranslate"><span class="pre">Message.from_formatted</span></code> keeps the embeds and components of the formatted message.</p>
 </section>
 </section>
 

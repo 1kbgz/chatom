@@ -21,7 +21,7 @@ message = (
 content = message.render_for("slack")
 ```
 
-The builder supports text, bold, italic, strikethrough, inline code, code blocks, links, quotes, headings, paragraphs, line breaks, lists, tables, images, attachments, embeds, and arbitrary nodes.
+The builder supports text, bold, italic, strikethrough, inline code, code blocks, links, quotes, callouts, headings, paragraphs, line breaks, lists, tables, images, attachments, embeds, and arbitrary nodes.
 
 ## Add a table
 
@@ -57,6 +57,20 @@ content = Document(
 
 print(content.render("markdown"))
 ```
+
+A callout sets content apart as a note, tip, important point, warning, or caution:
+
+```python
+from chatom.format import Callout, CalloutKind, Text
+
+warning = Callout(child=Text(content="The disk is almost full."), kind=CalloutKind.WARNING)
+```
+
+Symphony shows it as a card with a colored edge, and the other backends show it as a quote. The text has no color of its own, so it follows the reader's light or dark theme. Each kind starts with an emoji and its name in bold. Pass `emoji` or `title` to replace either one, or an empty string to leave it out. `accent` replaces the kind's color with red, orange, yellow, green, blue, purple, cyan, or grey.
+
+`Message.from_formatted` sends a callout at the top level of a message to Slack and Discord as an embed, which they show after the text with the callout's color on its edge. `Callout.to_embed` returns that embed if you send messages another way.
+
+A callout can have its own buttons and menus in `components`. Symphony renders them inside the card, and Slack shows them inside the embed. On the other backends `Message.from_formatted` adds them to the components of the message.
 
 Direct nodes support nested styles, spans, lists, headings, quotes, code, user and channel mentions, emoji, and raw platform markup.
 
@@ -121,8 +135,8 @@ message.add_select(
 )
 message.add_embed(title="Release 2.4", description="All checks passed", color=0x2E7D32)
 
-components = message.get_components("slack_markdown")
+components = message.get_components("slack-markdown")
 embeds = message.get_embeds_for("discord")
 ```
 
-Send rendered text and structured payloads using the keyword arguments expected by the selected backend.
+`send_message` takes both as they are: `components=message.components` and `embeds=[item.embed for item in message.embeds]`. Slack and Discord show an embed themselves, and the other backends get it as text after the content. `Message.from_formatted` keeps the embeds and components of the formatted message.

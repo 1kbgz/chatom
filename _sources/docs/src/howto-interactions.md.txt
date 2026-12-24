@@ -24,11 +24,10 @@ message.add_select(
 )
 
 text = message.render_for(backend.name)
-components = message.get_components(backend.get_format())
-await backend.send_message(channel, text, components=components)
+await backend.send_message(channel, text, components=message.components)
 ```
 
-Backend SDKs use different payload keyword names. Consult the concrete backend's send method when passing structured components.
+`send_message` takes the components as a `ComponentContainer` or as the list `get_components` returns, and gives them to the platform in its own form: Slack blocks, a Discord view, a Telegram inline keyboard, or a Symphony form in the message. Telegram has buttons only, so a menu is left out there. Matrix, Zulip, and IRC have no components and ignore them.
 
 ## Register handlers
 
@@ -51,10 +50,19 @@ Handlers may be synchronous or asynchronous. Multiple handlers for an action run
 
 ## Dispatch interactions
 
-No built-in backend implements {meth}`chatom.BackendBase.stream_interactions` yet; it raises `NotImplementedError`. Build a {class}`chatom.Interaction` from the event your platform delivers, such as a Slack `block_actions` payload or a Discord component interaction, and dispatch it:
+The Slack, Discord, Telegram, and Symphony backends implement {meth}`chatom.BackendBase.stream_interactions`, which yields an {class}`chatom.Interaction` for each press of a button or choice from a menu:
 
 ```python
-await registry.dispatch(event)
+async for event in backend.stream_interactions():
+    await registry.dispatch(event)
 ```
+
+`event.action_id` is the component's action ID on every backend. The interaction stream uses the same connection as `stream_messages`, so both can run at once.
+
+- Slack needs an app token and interactivity enabled. `event.response_token` is the payload's `response_url`.
+- Discord and Telegram expect an answer to each interaction, so the stream acknowledges it without changing the message.
+- Symphony accepts elements only inside a form, so components are rendered in one. Set `form_id` on the {class}`chatom.format.ComponentContainer` to tell the forms of different messages apart. It comes back as `event.metadata["form_id"]`, with the form's values in `event.metadata["form_values"]`.
+
+On Matrix, Zulip, and IRC `stream_interactions` raises `NotImplementedError`.
 
 Use {meth}`chatom.InteractionRegistry.register_default` for unmatched action IDs and {meth}`chatom.InteractionRegistry.unregister` when a handler is no longer active.

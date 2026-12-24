@@ -689,6 +689,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">BaseModel</span><span class="p">,</span>
     <span class="n">Channel</span><span class="p">,</span>
     <span class="n">ChannelRegistry</span><span class="p">,</span>
+    <span class="n">Embed</span><span class="p">,</span>
     <span class="n">Interaction</span><span class="p">,</span>
     <span class="n">Message</span><span class="p">,</span>
     <span class="n">Organization</span><span class="p">,</span>
@@ -1788,6 +1789,11 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">          specific message (Discord ``reference=``, Telegram</span>
 <span class="sd">          ``reply_to_message_id``, Slack ``thread_ts``). Symphony has no</span>
 <span class="sd">          native reply and silently ignores this.</span>
+<span class="sd">        - ``components``: a ``ComponentContainer``, or the list it renders</span>
+<span class="sd">          to for this backend. Slack, Discord, Telegram and Symphony show</span>
+<span class="sd">          the buttons and menus, and the other backends ignore them.</span>
+<span class="sd">        - ``embeds``: ``list[Embed]``. Slack and Discord show each as an</span>
+<span class="sd">          embed, and the other backends get it as text after the content.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            channel: The channel to send to (ID string or Channel object).</span>
@@ -1807,6 +1813,28 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            &gt;&gt;&gt; msg = await backend.send_message("C123", "In thread", thread=parent_msg)</span>
 <span class="sd">            &gt;&gt;&gt; msg = await backend.send_message("C123", "Replying", reply_to=parent_msg)</span>
 <span class="sd">        """</span>
+        <span class="n">components</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"components"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">components</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">..format.components</span><span class="w"> </span><span class="kn">import</span> <span class="n">attach_components_for_backend</span>
+
+            <span class="n">kwargs</span><span class="p">[</span><span class="s2">"content"</span><span class="p">]</span> <span class="o">=</span> <span class="n">content</span>
+            <span class="n">attach_components_for_backend</span><span class="p">(</span><span class="n">kwargs</span><span class="p">,</span> <span class="n">components</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_format</span><span class="p">())</span>
+            <span class="n">content</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"content"</span><span class="p">)</span>
+
+        <span class="c1"># Slack and Discord show an embed themselves. The other backends get it as text after the content.</span>
+        <span class="n">embeds</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"embeds"</span><span class="p">)</span>
+        <span class="n">fmt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_format</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">embeds</span> <span class="ow">and</span> <span class="n">fmt</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">SLACK_MARKDOWN</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">embed</span><span class="p">,</span> <span class="n">Embed</span><span class="p">)</span> <span class="k">for</span> <span class="n">embed</span> <span class="ow">in</span> <span class="n">embeds</span><span class="p">):</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">..format.embed</span><span class="w"> </span><span class="kn">import</span> <span class="n">FormattedEmbed</span>
+
+            <span class="k">del</span> <span class="n">kwargs</span><span class="p">[</span><span class="s2">"embeds"</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">:</span>
+                <span class="n">content</span> <span class="o">+=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">FormattedEmbed</span><span class="p">(</span><span class="n">embed</span><span class="o">=</span><span class="n">embed</span><span class="p">)</span><span class="o">.</span><span class="n">to_symphony_messageml</span><span class="p">()</span> <span class="k">for</span> <span class="n">embed</span> <span class="ow">in</span> <span class="n">embeds</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">texts</span> <span class="o">=</span> <span class="p">[</span><span class="n">FormattedEmbed</span><span class="p">(</span><span class="n">embed</span><span class="o">=</span><span class="n">embed</span><span class="p">)</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">fmt</span><span class="p">)</span> <span class="k">for</span> <span class="n">embed</span> <span class="ow">in</span> <span class="n">embeds</span><span class="p">]</span>
+                <span class="n">line</span> <span class="o">=</span> <span class="s2">"&lt;br/&gt;"</span> <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">HTML</span> <span class="k">else</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="n">content</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">line</span><span class="si">}{</span><span class="n">line</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">line</span><span class="p">)</span> <span class="k">if</span> <span class="n">fmt</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">HTML</span> <span class="k">else</span> <span class="n">part</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="p">[</span><span class="n">content</span><span class="p">,</span> <span class="o">*</span><span class="n">texts</span><span class="p">]</span> <span class="k">if</span> <span class="n">part</span><span class="p">)</span>
+
         <span class="n">pieces</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">split_content</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">pieces</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">return</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_send_message</span><span class="p">(</span><span class="n">channel</span><span class="p">,</span> <span class="n">content</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
@@ -2702,6 +2730,28 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            &gt;&gt;&gt; await backend.remove_reaction("M123", "👍", channel="C123")</span>
 <span class="sd">        """</span>
         <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">"This backend does not support reactions"</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="BackendBase.fetch_reactions">
+<a class="viewcode-back" href="../../../docs/src/api-core.html#chatom.backend.backend.BackendBase.fetch_reactions">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">fetch_reactions</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">message</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Message</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ReactionEvent</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Fetch the reactions on a message.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            message: The message to read reactions from (ID string or Message object).</span>
+<span class="sd">            channel: The channel containing the message (required if message is a string).</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            One added-reaction event per user and emoji, oldest first.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            NotImplementedError: If the backend doesn't support reading reactions.</span>
+<span class="sd">        """</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="s2">"This backend does not support fetching reactions"</span><span class="p">)</span></div>
 
 
     <span class="c1"># Channel/Room management methods</span>

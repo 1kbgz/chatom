@@ -669,7 +669,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">importlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">AsyncGenerator</span><span class="p">,</span> <span class="n">AsyncIterator</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">aclosing</span><span class="p">,</span> <span class="n">asynccontextmanager</span><span class="p">,</span> <span class="n">suppress</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">logging</span><span class="w"> </span><span class="kn">import</span> <span class="n">getLogger</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span><span class="p">,</span> <span class="n">ClassVar</span>
@@ -685,8 +685,11 @@ window.runMermaid = runMermaid;</script>
     <span class="n">BackendCapabilities</span><span class="p">,</span>
     <span class="n">Channel</span><span class="p">,</span>
     <span class="n">ChannelType</span><span class="p">,</span>
+    <span class="n">Embed</span><span class="p">,</span>
     <span class="n">Emoji</span><span class="p">,</span>
     <span class="n">Image</span><span class="p">,</span>
+    <span class="n">Interaction</span><span class="p">,</span>
+    <span class="n">InteractionType</span><span class="p">,</span>
     <span class="n">Message</span><span class="p">,</span>
     <span class="n">MessageReference</span><span class="p">,</span>
     <span class="n">MessageType</span><span class="p">,</span>
@@ -697,6 +700,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">ReactionEventType</span><span class="p">,</span>
     <span class="n">User</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..format.embed</span><span class="w"> </span><span class="kn">import</span> <span class="n">FormattedEmbed</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..format.variant</span><span class="w"> </span><span class="kn">import</span> <span class="n">Format</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.channel</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscordChannel</span><span class="p">,</span> <span class="n">DiscordChannelType</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiscordConfig</span>
@@ -827,6 +831,51 @@ window.runMermaid = runMermaid;</script>
     <span class="n">_discord_activity</span> <span class="o">=</span> <span class="kc">None</span>
 
 <span class="n">discord</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">_discord</span>
+
+<span class="c1"># Discord's component types for a button and for a menu of fixed choices</span>
+<span class="n">_DISCORD_INTERACTION_TYPES</span> <span class="o">=</span> <span class="p">{</span><span class="mi">2</span><span class="p">:</span> <span class="n">InteractionType</span><span class="o">.</span><span class="n">BUTTON</span><span class="p">,</span> <span class="mi">3</span><span class="p">:</span> <span class="n">InteractionType</span><span class="o">.</span><span class="n">SELECT</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_discord_view</span><span class="p">(</span><span class="n">rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Build the view discord.py sends from action rows as Discord's API takes them."""</span>
+    <span class="n">view</span> <span class="o">=</span> <span class="n">discord</span><span class="o">.</span><span class="n">ui</span><span class="o">.</span><span class="n">View</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">rows</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">component</span> <span class="ow">in</span> <span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"components"</span><span class="p">,</span> <span class="p">[]):</span>
+            <span class="n">emoji</span> <span class="o">=</span> <span class="p">(</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"emoji"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">component</span><span class="p">[</span><span class="s2">"type"</span><span class="p">]</span> <span class="o">==</span> <span class="mi">2</span><span class="p">:</span>
+                <span class="n">item</span> <span class="o">=</span> <span class="n">discord</span><span class="o">.</span><span class="n">ui</span><span class="o">.</span><span class="n">Button</span><span class="p">(</span>
+                    <span class="n">style</span><span class="o">=</span><span class="n">discord</span><span class="o">.</span><span class="n">ButtonStyle</span><span class="p">(</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"style"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span>
+                    <span class="n">label</span><span class="o">=</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"label"</span><span class="p">),</span>
+                    <span class="n">disabled</span><span class="o">=</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"disabled"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+                    <span class="n">custom_id</span><span class="o">=</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"custom_id"</span><span class="p">),</span>
+                    <span class="n">url</span><span class="o">=</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"url"</span><span class="p">),</span>
+                    <span class="n">emoji</span><span class="o">=</span><span class="n">emoji</span><span class="p">,</span>
+                    <span class="n">row</span><span class="o">=</span><span class="n">index</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">options</span> <span class="o">=</span> <span class="p">[</span>
+                    <span class="n">discord</span><span class="o">.</span><span class="n">SelectOption</span><span class="p">(</span>
+                        <span class="n">label</span><span class="o">=</span><span class="n">option</span><span class="p">[</span><span class="s2">"label"</span><span class="p">],</span>
+                        <span class="n">value</span><span class="o">=</span><span class="n">option</span><span class="p">[</span><span class="s2">"value"</span><span class="p">],</span>
+                        <span class="n">description</span><span class="o">=</span><span class="n">option</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"description"</span><span class="p">),</span>
+                        <span class="n">emoji</span><span class="o">=</span><span class="p">(</span><span class="n">option</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"emoji"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">),</span>
+                        <span class="n">default</span><span class="o">=</span><span class="n">option</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"default"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+                    <span class="p">)</span>
+                    <span class="k">for</span> <span class="n">option</span> <span class="ow">in</span> <span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"options"</span><span class="p">,</span> <span class="p">[])</span>
+                <span class="p">]</span>
+                <span class="n">item</span> <span class="o">=</span> <span class="n">discord</span><span class="o">.</span><span class="n">ui</span><span class="o">.</span><span class="n">Select</span><span class="p">(</span>
+                    <span class="n">custom_id</span><span class="o">=</span><span class="n">component</span><span class="p">[</span><span class="s2">"custom_id"</span><span class="p">],</span>
+                    <span class="n">placeholder</span><span class="o">=</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"placeholder"</span><span class="p">),</span>
+                    <span class="n">min_values</span><span class="o">=</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"min_values"</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
+                    <span class="n">max_values</span><span class="o">=</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"max_values"</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
+                    <span class="n">disabled</span><span class="o">=</span><span class="n">component</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"disabled"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
+                    <span class="n">options</span><span class="o">=</span><span class="n">options</span><span class="p">,</span>
+                    <span class="n">row</span><span class="o">=</span><span class="n">index</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="n">view</span><span class="o">.</span><span class="n">add_item</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">view</span>
+
+
 <span class="n">DiscordStatus</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">_discord</span><span class="p">,</span> <span class="s2">"Status"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 <span class="n">Game</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">_discord_activity</span><span class="p">,</span> <span class="s2">"Game"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
 <span class="n">Activity</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">_discord_activity</span><span class="p">,</span> <span class="s2">"Activity"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
@@ -959,6 +1008,9 @@ window.runMermaid = runMermaid;</script>
 
     <span class="c1"># Discord.py client instance</span>
     <span class="n">_client</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1"># The gateway connection, which the event and interaction streams share</span>
+    <span class="n">_gateway_task</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">_gateway_users</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
 
     <span class="c1"># Cached bot info (set during connect or on first get_bot_info call)</span>
     <span class="n">_bot_user_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -1483,11 +1535,15 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="n">embed</span><span class="p">:</span>
                 <span class="n">send_kwargs</span><span class="p">[</span><span class="s2">"embed"</span><span class="p">]</span> <span class="o">=</span> <span class="n">embed</span>
             <span class="k">if</span> <span class="n">embeds</span><span class="p">:</span>
-                <span class="n">send_kwargs</span><span class="p">[</span><span class="s2">"embeds"</span><span class="p">]</span> <span class="o">=</span> <span class="n">embeds</span>
+                <span class="n">send_kwargs</span><span class="p">[</span><span class="s2">"embeds"</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
+                    <span class="n">discord</span><span class="o">.</span><span class="n">Embed</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">FormattedEmbed</span><span class="p">(</span><span class="n">embed</span><span class="o">=</span><span class="n">item</span><span class="p">)</span><span class="o">.</span><span class="n">to_discord_dict</span><span class="p">())</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">Embed</span><span class="p">)</span> <span class="k">else</span> <span class="n">item</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">embeds</span>
+                <span class="p">]</span>
             <span class="k">if</span> <span class="n">file</span><span class="p">:</span>
                 <span class="n">send_kwargs</span><span class="p">[</span><span class="s2">"file"</span><span class="p">]</span> <span class="o">=</span> <span class="n">file</span>
             <span class="k">if</span> <span class="n">files</span><span class="p">:</span>
                 <span class="n">send_kwargs</span><span class="p">[</span><span class="s2">"files"</span><span class="p">]</span> <span class="o">=</span> <span class="n">files</span>
+            <span class="k">if</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"components"</span><span class="p">):</span>
+                <span class="n">send_kwargs</span><span class="p">[</span><span class="s2">"view"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_discord_view</span><span class="p">(</span><span class="n">kwargs</span><span class="p">[</span><span class="s2">"components"</span><span class="p">])</span>
             <span class="k">if</span> <span class="n">reply_to_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                 <span class="n">send_kwargs</span><span class="p">[</span><span class="s2">"reference"</span><span class="p">]</span> <span class="o">=</span> <span class="n">discord</span><span class="o">.</span><span class="n">MessageReference</span><span class="p">(</span>
                     <span class="n">message_id</span><span class="o">=</span><span class="nb">int</span><span class="p">(</span><span class="n">reply_to_id</span><span class="p">),</span>
@@ -2571,42 +2627,107 @@ window.runMermaid = runMermaid;</script>
         <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">_original_on_message</span> <span class="o">=</span> <span class="n">original_handler</span>
         <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"stream_messages: Registered on_message handler, channel_id filter=</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">channel_id</span><span class="p">)</span>
 
-        <span class="c1"># Start the client's event loop if not already running</span>
-        <span class="c1"># The client needs to be connected to the gateway to receive events</span>
-        <span class="n">client_task</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"stream_messages: is_ready=</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">is_ready</span><span class="p">())</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">is_ready</span><span class="p">():</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gateway</span><span class="p">():</span>
+            <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"stream_messages: Client ready, starting message loop"</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">while</span> <span class="ow">not</span> <span class="n">stop_event</span><span class="o">.</span><span class="n">is_set</span><span class="p">():</span>
+                    <span class="k">try</span><span class="p">:</span>
+                        <span class="c1"># Wait for messages with a timeout to allow checking stop_event</span>
+                        <span class="n">event</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">wait_for</span><span class="p">(</span><span class="n">message_queue</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
+                        <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"stream_events: Yielding </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">event</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
+                        <span class="k">yield</span> <span class="n">event</span>
+                    <span class="k">except</span> <span class="ne">TimeoutError</span><span class="p">:</span>
+                        <span class="k">continue</span>
+            <span class="k">finally</span><span class="p">:</span>
+                <span class="n">stop_event</span><span class="o">.</span><span class="n">set</span><span class="p">()</span></div>
+
+
+    <span class="nd">@asynccontextmanager</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">_gateway</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncGenerator</span><span class="p">[</span><span class="kc">None</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Keep the client connected to the gateway for the length of the block.</span>
+
+<span class="sd">        The event and interaction streams share the connection: the first one</span>
+<span class="sd">        to need it connects, unless the client is connected already, and the</span>
+<span class="sd">        last one to leave closes the connection it opened.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_users</span> <span class="ow">and</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">is_ready</span><span class="p">():</span>
             <span class="c1"># Start the client in the background to connect to gateway</span>
-            <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"stream_messages: Starting client.connect()..."</span><span class="p">)</span>
-            <span class="n">client_task</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">connect</span><span class="p">())</span>
-            <span class="c1"># Wait for the client to be ready</span>
-            <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">30</span><span class="p">):</span>  <span class="c1"># Wait up to 30 seconds</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_task</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">create_task</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">connect</span><span class="p">())</span>
+            <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">30</span><span class="p">):</span>  <span class="c1"># Wait up to 30 seconds</span>
                 <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
-                <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"stream_messages: Waiting for ready... </span><span class="si">%d</span><span class="s2">/30 is_ready=</span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">is_ready</span><span class="p">())</span>
                 <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">is_ready</span><span class="p">():</span>
                     <span class="k">break</span>
             <span class="k">else</span><span class="p">:</span>
+                <span class="n">task</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_task</span><span class="p">,</span> <span class="kc">None</span>
+                <span class="n">task</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
                 <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Discord client failed to connect to gateway"</span><span class="p">)</span>
-        <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"stream_messages: Client ready, starting message loop"</span><span class="p">)</span>
-
+        <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_users</span> <span class="o">+=</span> <span class="mi">1</span>
         <span class="k">try</span><span class="p">:</span>
-            <span class="k">while</span> <span class="ow">not</span> <span class="n">stop_event</span><span class="o">.</span><span class="n">is_set</span><span class="p">():</span>
-                <span class="k">try</span><span class="p">:</span>
-                    <span class="c1"># Wait for messages with a timeout to allow checking stop_event</span>
-                    <span class="n">event</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">wait_for</span><span class="p">(</span><span class="n">message_queue</span><span class="o">.</span><span class="n">get</span><span class="p">(),</span> <span class="n">timeout</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
-                    <span class="n">_log</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"stream_events: Yielding </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="n">event</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
-                    <span class="k">yield</span> <span class="n">event</span>
-                <span class="k">except</span> <span class="ne">TimeoutError</span><span class="p">:</span>
-                    <span class="k">continue</span>
+            <span class="k">yield</span>
         <span class="k">finally</span><span class="p">:</span>
-            <span class="c1"># Clean up</span>
-            <span class="n">stop_event</span><span class="o">.</span><span class="n">set</span><span class="p">()</span>
-            <span class="k">if</span> <span class="n">client_task</span><span class="p">:</span>
-                <span class="n">client_task</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
-                <span class="k">try</span><span class="p">:</span>
-                    <span class="k">await</span> <span class="n">client_task</span>
-                <span class="k">except</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">:</span>
-                    <span class="k">pass</span></div>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_users</span> <span class="o">-=</span> <span class="mi">1</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_users</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_task</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">task</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gateway_task</span><span class="p">,</span> <span class="kc">None</span>
+                <span class="n">task</span><span class="o">.</span><span class="n">cancel</span><span class="p">()</span>
+                <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="n">asyncio</span><span class="o">.</span><span class="n">CancelledError</span><span class="p">):</span>
+                    <span class="k">await</span> <span class="n">task</span>
+
+<div class="viewcode-block" id="DiscordBackend.stream_interactions">
+<a class="viewcode-back" href="../../../docs/src/api-backends.html#chatom.discord.backend.DiscordBackend.stream_interactions">[docs]</a>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">stream_interactions</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">channel</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Channel</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">AsyncIterator</span><span class="p">[</span><span class="n">Interaction</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""Stream presses of buttons and choices from menus in real-time.</span>
+
+<span class="sd">        Each is an :class:`~chatom.base.Interaction` whose ``action_id`` is the</span>
+<span class="sd">        component's ``custom_id``. Discord shows a failure unless an</span>
+<span class="sd">        interaction is answered within three seconds, so each one is</span>
+<span class="sd">        acknowledged here without changing the message.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            channel: Optional channel to filter interactions (ID string or Channel object).</span>
+
+<span class="sd">        Yields:</span>
+<span class="sd">            Interaction: Each interaction as it arrives.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_client</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Not connected to Discord"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">HAS_DISCORD</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"discord.py is not installed"</span><span class="p">)</span>
+
+        <span class="n">channel_id</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_channel_id</span><span class="p">(</span><span class="n">channel</span><span class="p">)</span> <span class="k">if</span> <span class="n">channel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">queue</span><span class="p">:</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">[</span><span class="n">Interaction</span><span class="p">]</span> <span class="o">=</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">Queue</span><span class="p">()</span>
+
+        <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">on_interaction</span><span class="p">(</span><span class="n">interaction</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">interaction</span><span class="o">.</span><span class="n">type</span> <span class="o">!=</span> <span class="n">discord</span><span class="o">.</span><span class="n">InteractionType</span><span class="o">.</span><span class="n">component</span><span class="p">:</span>
+                <span class="k">return</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">interaction</span><span class="o">.</span><span class="n">response</span><span class="o">.</span><span class="n">is_done</span><span class="p">():</span>
+                <span class="c1"># The view the buttons were sent in may acknowledge it first</span>
+                <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="n">discord</span><span class="o">.</span><span class="n">HTTPException</span><span class="p">,</span> <span class="n">discord</span><span class="o">.</span><span class="n">InteractionResponded</span><span class="p">):</span>
+                    <span class="k">await</span> <span class="n">interaction</span><span class="o">.</span><span class="n">response</span><span class="o">.</span><span class="n">defer</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">channel_id</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">channel_id</span><span class="p">)</span> <span class="o">!=</span> <span class="n">channel_id</span><span class="p">:</span>
+                <span class="k">return</span>
+            <span class="n">data</span> <span class="o">=</span> <span class="n">interaction</span><span class="o">.</span><span class="n">data</span> <span class="ow">or</span> <span class="p">{}</span>
+            <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">put</span><span class="p">(</span>
+                <span class="n">Interaction</span><span class="p">(</span>
+                    <span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                    <span class="nb">type</span><span class="o">=</span><span class="n">_DISCORD_INTERACTION_TYPES</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"component_type"</span><span class="p">),</span> <span class="n">InteractionType</span><span class="o">.</span><span class="n">OTHER</span><span class="p">),</span>
+                    <span class="n">action_id</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"custom_id"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+                    <span class="n">values</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"values"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[]),</span>
+                    <span class="n">user</span><span class="o">=</span><span class="n">DiscordUser</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="n">interaction</span><span class="o">.</span><span class="n">user</span><span class="o">.</span><span class="n">name</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span> <span class="k">if</span> <span class="n">interaction</span><span class="o">.</span><span class="n">user</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                    <span class="n">channel</span><span class="o">=</span><span class="n">DiscordChannel</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">channel_id</span><span class="p">),</span> <span class="n">name</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">channel</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">),</span>
+                    <span class="n">message_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="k">if</span> <span class="n">interaction</span><span class="o">.</span><span class="n">message</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span>
+                    <span class="n">response_token</span><span class="o">=</span><span class="n">interaction</span><span class="o">.</span><span class="n">token</span><span class="p">,</span>
+                    <span class="n">created_at</span><span class="o">=</span><span class="n">interaction</span><span class="o">.</span><span class="n">created_at</span><span class="p">,</span>
+                    <span class="n">backend</span><span class="o">=</span><span class="s2">"discord"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">_client</span><span class="o">.</span><span class="n">event</span><span class="p">(</span><span class="n">on_interaction</span><span class="p">)</span>
+        <span class="k">async</span> <span class="k">with</span> <span class="bp">self</span><span class="o">.</span><span class="n">_gateway</span><span class="p">():</span>
+            <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+                <span class="k">yield</span> <span class="k">await</span> <span class="n">queue</span><span class="o">.</span><span class="n">get</span><span class="p">()</span></div>
 </div>
 
 </pre></div>

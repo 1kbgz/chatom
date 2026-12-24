@@ -671,6 +671,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">- Symphony: Symphony Elements (buttons, forms)</span>
 <span class="sd">"""</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">html</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
@@ -714,6 +715,16 @@ window.runMermaid = runMermaid;</script>
     <span class="n">LINK</span> <span class="o">=</span> <span class="s2">"link"</span>
 <span class="w">    </span><span class="sd">"""Link button (opens URL)."""</span></div>
 
+
+
+<span class="c1"># Symphony has no success style, and its link style is a button without borders.</span>
+<span class="n">_SYMPHONY_BUTTON_CLASSES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="n">ButtonStyle</span><span class="o">.</span><span class="n">PRIMARY</span><span class="p">:</span> <span class="s2">"primary"</span><span class="p">,</span>
+    <span class="n">ButtonStyle</span><span class="o">.</span><span class="n">SECONDARY</span><span class="p">:</span> <span class="s2">"secondary"</span><span class="p">,</span>
+    <span class="n">ButtonStyle</span><span class="o">.</span><span class="n">SUCCESS</span><span class="p">:</span> <span class="s2">"primary"</span><span class="p">,</span>
+    <span class="n">ButtonStyle</span><span class="o">.</span><span class="n">DANGER</span><span class="p">:</span> <span class="s2">"destructive"</span><span class="p">,</span>
+    <span class="n">ButtonStyle</span><span class="o">.</span><span class="n">LINK</span><span class="p">:</span> <span class="s2">"primary-link"</span><span class="p">,</span>
+<span class="p">}</span>
 
 
 <div class="viewcode-block" id="Button">
@@ -843,8 +854,8 @@ window.runMermaid = runMermaid;</script>
 <span class="w">        </span><span class="sd">"""Render for Symphony MessageML."""</span>
         <span class="c1"># Symphony uses &lt;button&gt; tags in MessageML</span>
         <span class="n">name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">action_id</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"button_</span><span class="si">{</span><span class="nb">id</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
-        <span class="n">style_class</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'class="</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">style</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s1">"'</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">style</span> <span class="o">!=</span> <span class="n">ButtonStyle</span><span class="o">.</span><span class="n">PRIMARY</span> <span class="k">else</span> <span class="s2">""</span>
-        <span class="n">messageml</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'&lt;button name="</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s1">" </span><span class="si">{</span><span class="n">style_class</span><span class="si">}</span><span class="s1">&gt;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">label</span><span class="si">}</span><span class="s1">&lt;/button&gt;'</span>
+        <span class="n">style_class</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'class="</span><span class="si">{</span><span class="n">_SYMPHONY_BUTTON_CLASSES</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">style</span><span class="p">]</span><span class="si">}</span><span class="s1">"'</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">style</span> <span class="o">!=</span> <span class="n">ButtonStyle</span><span class="o">.</span><span class="n">PRIMARY</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">messageml</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'&lt;button name="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">name</span><span class="p">)</span><span class="si">}</span><span class="s1">" </span><span class="si">{</span><span class="n">style_class</span><span class="si">}</span><span class="s1">&gt;</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">label</span><span class="p">,</span><span class="w"> </span><span class="n">quote</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/button&gt;'</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"button"</span><span class="p">,</span> <span class="s2">"messageml"</span><span class="p">:</span> <span class="n">messageml</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_render_generic</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
@@ -991,10 +1002,10 @@ window.runMermaid = runMermaid;</script>
         <span class="n">options_ml</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">opt</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">options</span><span class="p">:</span>
             <span class="n">selected</span> <span class="o">=</span> <span class="s1">' selected="true"'</span> <span class="k">if</span> <span class="n">opt</span><span class="o">.</span><span class="n">default</span> <span class="k">else</span> <span class="s2">""</span>
-            <span class="n">options_ml</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s1">'&lt;option value="</span><span class="si">{</span><span class="n">opt</span><span class="o">.</span><span class="n">value</span><span class="si">}</span><span class="s1">"</span><span class="si">{</span><span class="n">selected</span><span class="si">}</span><span class="s1">&gt;</span><span class="si">{</span><span class="n">opt</span><span class="o">.</span><span class="n">label</span><span class="si">}</span><span class="s1">&lt;/option&gt;'</span><span class="p">)</span>
+            <span class="n">options_ml</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s1">'&lt;option value="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">opt</span><span class="o">.</span><span class="n">value</span><span class="p">)</span><span class="si">}</span><span class="s1">"</span><span class="si">{</span><span class="n">selected</span><span class="si">}</span><span class="s1">&gt;</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">opt</span><span class="o">.</span><span class="n">label</span><span class="p">,</span><span class="w"> </span><span class="n">quote</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/option&gt;'</span><span class="p">)</span>
 
         <span class="n">options_str</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">options_ml</span><span class="p">)</span>
-        <span class="n">messageml</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'&lt;select name="</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">action_id</span><span class="si">}</span><span class="s1">"&gt;</span><span class="se">\n</span><span class="si">{</span><span class="n">options_str</span><span class="si">}</span><span class="se">\n</span><span class="s1">&lt;/select&gt;'</span>
+        <span class="n">messageml</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'&lt;select name="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">action_id</span><span class="p">)</span><span class="si">}</span><span class="s1">"&gt;</span><span class="se">\n</span><span class="si">{</span><span class="n">options_str</span><span class="si">}</span><span class="se">\n</span><span class="s1">&lt;/select&gt;'</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"select"</span><span class="p">,</span> <span class="s2">"messageml"</span><span class="p">:</span> <span class="n">messageml</span><span class="p">,</span> <span class="s2">"action_id"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">action_id</span><span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_render_generic</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
@@ -1257,8 +1268,10 @@ window.runMermaid = runMermaid;</script>
 <span class="w">        </span><span class="sd">"""Render for Symphony MessageML."""</span>
         <span class="n">input_type</span> <span class="o">=</span> <span class="s2">"textarea"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">style</span> <span class="o">==</span> <span class="n">TextInputStyle</span><span class="o">.</span><span class="n">PARAGRAPH</span> <span class="k">else</span> <span class="s2">"text-field"</span>
         <span class="n">required</span> <span class="o">=</span> <span class="s1">' required="true"'</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">required</span> <span class="k">else</span> <span class="s2">""</span>
-        <span class="n">placeholder</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">' placeholder="</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">placeholder</span><span class="si">}</span><span class="s1">"'</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">placeholder</span> <span class="k">else</span> <span class="s2">""</span>
-        <span class="n">messageml</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">'&lt;</span><span class="si">{</span><span class="n">input_type</span><span class="si">}</span><span class="s1"> name="</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">action_id</span><span class="si">}</span><span class="s1">"</span><span class="si">{</span><span class="n">required</span><span class="si">}{</span><span class="n">placeholder</span><span class="si">}</span><span class="s1">&gt;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">default_value</span><span class="si">}</span><span class="s1">&lt;/</span><span class="si">{</span><span class="n">input_type</span><span class="si">}</span><span class="s1">&gt;'</span>
+        <span class="n">placeholder</span> <span class="o">=</span> <span class="sa">f</span><span class="s1">' placeholder="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">placeholder</span><span class="p">)</span><span class="si">}</span><span class="s1">"'</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">placeholder</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">messageml</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s1">'&lt;</span><span class="si">{</span><span class="n">input_type</span><span class="si">}</span><span class="s1"> name="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">action_id</span><span class="p">)</span><span class="si">}</span><span class="s1">"</span><span class="si">{</span><span class="n">required</span><span class="si">}{</span><span class="n">placeholder</span><span class="si">}</span><span class="s1">&gt;</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">default_value</span><span class="p">,</span><span class="w"> </span><span class="n">quote</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/</span><span class="si">{</span><span class="n">input_type</span><span class="si">}</span><span class="s1">&gt;'</span>
+        <span class="p">)</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"text_input"</span><span class="p">,</span> <span class="s2">"messageml"</span><span class="p">:</span> <span class="n">messageml</span><span class="p">,</span> <span class="s2">"action_id"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">action_id</span><span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_render_generic</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
@@ -1346,10 +1359,10 @@ window.runMermaid = runMermaid;</script>
 <span class="w">        </span><span class="sd">"""Render for Symphony form."""</span>
         <span class="n">inputs_ml</span> <span class="o">=</span> <span class="p">[</span><span class="n">inp</span><span class="o">.</span><span class="n">_render_symphony</span><span class="p">()[</span><span class="s2">"messageml"</span><span class="p">]</span> <span class="k">for</span> <span class="n">inp</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">inputs</span><span class="p">]</span>
         <span class="n">inputs_str</span> <span class="o">=</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">inputs_ml</span><span class="p">)</span>
-        <span class="n">messageml</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;form id="</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">callback_id</span><span class="si">}</span><span class="s2">"&gt;</span>
-<span class="s2">&lt;h3&gt;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">&lt;/h3&gt;</span>
+        <span class="n">messageml</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"""&lt;form id="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">callback_id</span><span class="p">)</span><span class="si">}</span><span class="s2">"&gt;</span>
+<span class="s2">&lt;h3&gt;</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">title</span><span class="p">,</span><span class="w"> </span><span class="n">quote</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/h3&gt;</span>
 <span class="si">{</span><span class="n">inputs_str</span><span class="si">}</span>
-<span class="s2">&lt;button name="submit" type="action"&gt;</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">submit_label</span><span class="si">}</span><span class="s2">&lt;/button&gt;</span>
+<span class="s2">&lt;button name="submit" type="action"&gt;</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">submit_label</span><span class="p">,</span><span class="w"> </span><span class="n">quote</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="si">}</span><span class="s2">&lt;/button&gt;</span>
 <span class="s2">&lt;/form&gt;"""</span>
         <span class="k">return</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"modal"</span><span class="p">,</span> <span class="s2">"messageml"</span><span class="p">:</span> <span class="n">messageml</span><span class="p">,</span> <span class="s2">"callback_id"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">callback_id</span><span class="p">}</span>
 
@@ -1407,11 +1420,16 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    Attributes:</span>
 <span class="sd">        rows: List of action rows.</span>
+<span class="sd">        form_id: Id of the Symphony form the components are rendered in.</span>
 <span class="sd">    """</span>
 
     <span class="n">rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">ActionRow</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
         <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">,</span>
         <span class="n">description</span><span class="o">=</span><span class="s2">"Action rows containing components."</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">form_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default</span><span class="o">=</span><span class="s2">"components"</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="s2">"Id of the Symphony form the components are rendered in. Symphony reports it with each interaction."</span><span class="p">,</span>
     <span class="p">)</span>
 
 <div class="viewcode-block" id="ComponentContainer.render">
@@ -1419,9 +1437,9 @@ window.runMermaid = runMermaid;</script>
     <span class="k">def</span><span class="w"> </span><span class="nf">render</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">format</span><span class="p">:</span> <span class="n">FORMAT</span> <span class="o">=</span> <span class="n">Format</span><span class="o">.</span><span class="n">MARKDOWN</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>
 <span class="w">        </span><span class="sd">"""Render all rows to platform-specific format."""</span>
         <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">:</span>
-            <span class="c1"># Symphony uses inline MessageML</span>
+            <span class="c1"># Symphony uses inline MessageML, and accepts elements only inside a form</span>
             <span class="n">parts</span> <span class="o">=</span> <span class="p">[</span><span class="n">row</span><span class="o">.</span><span class="n">_render_symphony</span><span class="p">()[</span><span class="s2">"messageml"</span><span class="p">]</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">rows</span><span class="p">]</span>
-            <span class="k">return</span> <span class="p">[{</span><span class="s2">"messageml"</span><span class="p">:</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)}]</span>
+            <span class="k">return</span> <span class="p">[{</span><span class="s2">"messageml"</span><span class="p">:</span> <span class="sa">f</span><span class="s1">'&lt;form id="</span><span class="si">{</span><span class="n">html</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">form_id</span><span class="p">)</span><span class="si">}</span><span class="s1">"&gt;</span><span class="si">{</span><span class="nb">chr</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span><span class="si">}</span><span class="s1">&lt;/form&gt;'</span><span class="p">}]</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="k">return</span> <span class="p">[</span><span class="n">row</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">rows</span><span class="p">]</span></div>
 
@@ -1492,31 +1510,43 @@ window.runMermaid = runMermaid;</script>
 
 
 
+<span class="n">_SLACK_SECTION_LIMIT</span> <span class="o">=</span> <span class="mi">3000</span>  <span class="c1"># the most characters Slack takes in the text of a section block</span>
+
+
 <div class="viewcode-block" id="attach_components_for_backend">
 <a class="viewcode-back" href="../../../docs/src/api-format.html#chatom.format.components.attach_components_for_backend">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">attach_components_for_backend</span><span class="p">(</span>
     <span class="n">kwargs</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
-    <span class="n">container</span><span class="p">:</span> <span class="s2">"ComponentContainer"</span><span class="p">,</span>
+    <span class="n">container</span><span class="p">:</span> <span class="s2">"ComponentContainer | list[dict[str, Any]] | None"</span><span class="p">,</span>
     <span class="n">backend_format</span><span class="p">:</span> <span class="s2">"FORMAT"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Populate ``send_message`` keyword args for interactive components.</span>
 
 <span class="sd">    Writes the correct kwarg for the target backend format into ``kwargs``</span>
-<span class="sd">    in-place, rendering ``container`` exactly once. Returns ``kwargs`` for</span>
-<span class="sd">    chaining.</span>
+<span class="sd">    in-place, rendering ``container`` exactly once. ``container`` can also be</span>
+<span class="sd">    the list that ``ComponentContainer.render`` returns for that format.</span>
+<span class="sd">    Returns ``kwargs`` for chaining.</span>
 
-<span class="sd">    - ``SLACK_MARKDOWN``  -&gt; ``blocks`` (Block Kit action blocks)</span>
+<span class="sd">    - ``SLACK_MARKDOWN``  -&gt; ``blocks`` (Block Kit action blocks, after the</span>
+<span class="sd">      ``content`` as section blocks when there are no other blocks)</span>
 <span class="sd">    - ``DISCORD_MARKDOWN`` -&gt; ``components`` (Discord component objects)</span>
 <span class="sd">    - ``SYMPHONY_MESSAGEML`` -&gt; merged into ``content`` inline</span>
 <span class="sd">    - anything else -&gt; ``components`` as a generic fallback</span>
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">container</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">container</span><span class="o">.</span><span class="n">rows</span><span class="p">:</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">container</span><span class="p">,</span> <span class="n">ComponentContainer</span><span class="p">):</span>
+        <span class="n">rendered</span> <span class="o">=</span> <span class="n">container</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">backend_format</span><span class="p">)</span> <span class="k">if</span> <span class="n">container</span><span class="o">.</span><span class="n">rows</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">rendered</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">container</span> <span class="ow">or</span> <span class="p">[])</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">rendered</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">kwargs</span>
-
-    <span class="n">rendered</span> <span class="o">=</span> <span class="n">container</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">backend_format</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">backend_format</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">SLACK_MARKDOWN</span><span class="p">:</span>
         <span class="n">existing</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"blocks"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[])</span>
+        <span class="n">content</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"content"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">existing</span> <span class="ow">and</span> <span class="n">content</span><span class="p">:</span>
+            <span class="c1"># Slack shows blocks in place of the text, so the text needs a block of its own</span>
+            <span class="n">limit</span> <span class="o">=</span> <span class="n">_SLACK_SECTION_LIMIT</span>
+            <span class="n">existing</span> <span class="o">=</span> <span class="p">[{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"section"</span><span class="p">,</span> <span class="s2">"text"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"mrkdwn"</span><span class="p">,</span> <span class="s2">"text"</span><span class="p">:</span> <span class="n">content</span><span class="p">[</span><span class="n">at</span> <span class="p">:</span> <span class="n">at</span> <span class="o">+</span> <span class="n">limit</span><span class="p">]}}</span> <span class="k">for</span> <span class="n">at</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">content</span><span class="p">),</span> <span class="n">limit</span><span class="p">)]</span>
         <span class="n">kwargs</span><span class="p">[</span><span class="s2">"blocks"</span><span class="p">]</span> <span class="o">=</span> <span class="n">existing</span> <span class="o">+</span> <span class="n">rendered</span>
     <span class="k">elif</span> <span class="n">backend_format</span> <span class="o">==</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">:</span>
         <span class="n">existing</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"components"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[])</span>

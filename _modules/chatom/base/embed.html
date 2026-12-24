@@ -666,6 +666,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
 
@@ -796,6 +797,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        image: Main image.</span>
 <span class="sd">        video: Video content.</span>
 <span class="sd">        fields: List of embed fields.</span>
+<span class="sd">        components: Interactive UI components shown inside the embed.</span>
 <span class="sd">    """</span>
 
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
@@ -841,6 +843,13 @@ window.runMermaid = runMermaid;</script>
     <span class="n">fields</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">EmbedField</span><span class="p">]</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
         <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">,</span>
         <span class="n">description</span><span class="o">=</span><span class="s2">"List of embed fields."</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="n">components</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span>
+        <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">description</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"Interactive UI components shown inside the embed, which only Slack supports. "</span>
+            <span class="s2">"This is a ``chatom.format.ComponentContainer`` but is typed as ``Any`` here to avoid a circular import."</span>
+        <span class="p">),</span>
     <span class="p">)</span>
 
 <div class="viewcode-block" id="Embed.add_field">

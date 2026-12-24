@@ -667,7 +667,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Self</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">AliasChoices</span>
 
@@ -1205,7 +1205,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">formatted</span><span class="p">:</span> <span class="s2">"FormattedMessage"</span><span class="p">,</span>
         <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
         <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Message"</span><span class="p">:</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Self</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Create a Message from a FormattedMessage.</span>
 
 <span class="sd">        Renders the FormattedMessage in the appropriate format for the</span>
@@ -1226,13 +1226,28 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">            &gt;&gt;&gt; msg.content</span>
 <span class="sd">            '*Hello* world'</span>
 <span class="sd">        """</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">chatom.format</span><span class="w"> </span><span class="kn">import</span> <span class="n">Format</span><span class="p">,</span> <span class="n">get_format_for_backend</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">chatom.format</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callout</span><span class="p">,</span> <span class="n">ComponentContainer</span><span class="p">,</span> <span class="n">Format</span><span class="p">,</span> <span class="n">get_format_for_backend</span>
 
         <span class="c1"># Determine the format for rendering</span>
         <span class="k">if</span> <span class="n">backend</span><span class="p">:</span>
             <span class="n">target_format</span> <span class="o">=</span> <span class="n">get_format_for_backend</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">target_format</span> <span class="o">=</span> <span class="n">Format</span><span class="o">.</span><span class="n">PLAINTEXT</span>
+
+        <span class="c1"># Slack and Discord show an embed with a colored edge, so a callout is sent as one.</span>
+        <span class="n">callouts</span> <span class="o">=</span> <span class="p">[</span><span class="n">node</span> <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">formatted</span><span class="o">.</span><span class="n">content</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">Callout</span><span class="p">)]</span>
+        <span class="n">callout_embeds</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">if</span> <span class="n">target_format</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">SLACK_MARKDOWN</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">):</span>
+            <span class="n">callout_embeds</span> <span class="o">=</span> <span class="p">[</span><span class="n">callout</span><span class="o">.</span><span class="n">to_embed</span><span class="p">(</span><span class="n">target_format</span><span class="p">)</span> <span class="k">for</span> <span class="n">callout</span> <span class="ow">in</span> <span class="n">callouts</span><span class="p">]</span>
+            <span class="n">formatted</span> <span class="o">=</span> <span class="n">formatted</span><span class="o">.</span><span class="n">model_copy</span><span class="p">(</span><span class="n">update</span><span class="o">=</span><span class="p">{</span><span class="s2">"content"</span><span class="p">:</span> <span class="p">[</span><span class="n">node</span> <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">formatted</span><span class="o">.</span><span class="n">content</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">Callout</span><span class="p">)]})</span>
+
+        <span class="c1"># Symphony renders a callout's components inside its card, and Slack inside its embed.</span>
+        <span class="c1"># Elsewhere they are sent with the message's.</span>
+        <span class="n">components</span> <span class="o">=</span> <span class="n">formatted</span><span class="o">.</span><span class="n">components</span>
+        <span class="k">if</span> <span class="n">target_format</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">SYMPHONY_MESSAGEML</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">SLACK_MARKDOWN</span><span class="p">):</span>
+            <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="n">row</span> <span class="k">for</span> <span class="n">callout</span> <span class="ow">in</span> <span class="n">callouts</span> <span class="k">if</span> <span class="n">callout</span><span class="o">.</span><span class="n">components</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">callout</span><span class="o">.</span><span class="n">components</span><span class="o">.</span><span class="n">rows</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">rows</span><span class="p">:</span>
+                <span class="n">components</span> <span class="o">=</span> <span class="n">ComponentContainer</span><span class="p">(</span><span class="n">rows</span><span class="o">=</span><span class="p">[</span><span class="o">*</span><span class="p">(</span><span class="n">components</span><span class="o">.</span><span class="n">rows</span> <span class="k">if</span> <span class="n">components</span> <span class="k">else</span> <span class="p">[]),</span> <span class="o">*</span><span class="n">rows</span><span class="p">])</span>
 
         <span class="c1"># Render the content</span>
         <span class="n">content</span> <span class="o">=</span> <span class="n">formatted</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">target_format</span><span class="p">)</span>
@@ -1251,15 +1266,17 @@ window.runMermaid = runMermaid;</script>
             <span class="k">for</span> <span class="n">att</span> <span class="ow">in</span> <span class="n">formatted</span><span class="o">.</span><span class="n">attachments</span>
         <span class="p">]</span>
 
-        <span class="c1"># Extract embeds</span>
-        <span class="n">embeds</span> <span class="o">=</span> <span class="p">[</span><span class="n">fe</span><span class="o">.</span><span class="n">embed</span> <span class="k">for</span> <span class="n">fe</span> <span class="ow">in</span> <span class="n">formatted</span><span class="o">.</span><span class="n">embeds</span><span class="p">]</span>
+        <span class="c1"># Extract embeds. A backend without embeds of its own is sent each one as text, so one</span>
+        <span class="c1"># that is already in the content is left out there.</span>
+        <span class="n">native</span> <span class="o">=</span> <span class="n">target_format</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Format</span><span class="o">.</span><span class="n">SLACK_MARKDOWN</span><span class="p">,</span> <span class="n">Format</span><span class="o">.</span><span class="n">DISCORD_MARKDOWN</span><span class="p">)</span>
+        <span class="n">embeds</span> <span class="o">=</span> <span class="p">[</span><span class="n">fe</span><span class="o">.</span><span class="n">embed</span> <span class="k">for</span> <span class="n">fe</span> <span class="ow">in</span> <span class="n">formatted</span><span class="o">.</span><span class="n">embeds</span> <span class="k">if</span> <span class="n">native</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">fe</span> <span class="ow">is</span> <span class="n">node</span> <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">formatted</span><span class="o">.</span><span class="n">content</span><span class="p">)]</span> <span class="o">+</span> <span class="n">callout_embeds</span>
 
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span>
             <span class="n">content</span><span class="o">=</span><span class="n">content</span><span class="p">,</span>
             <span class="n">backend</span><span class="o">=</span><span class="n">backend</span><span class="p">,</span>
             <span class="n">attachments</span><span class="o">=</span><span class="n">attachments</span><span class="p">,</span>
             <span class="n">embeds</span><span class="o">=</span><span class="n">embeds</span><span class="p">,</span>
-            <span class="n">components</span><span class="o">=</span><span class="n">formatted</span><span class="o">.</span><span class="n">components</span><span class="p">,</span>
+            <span class="n">components</span><span class="o">=</span><span class="n">components</span><span class="p">,</span>
             <span class="n">metadata</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">formatted</span><span class="o">.</span><span class="n">metadata</span><span class="p">),</span>
             <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
         <span class="p">)</span></div>
