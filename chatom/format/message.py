@@ -16,6 +16,8 @@ from .embed import FormattedEmbed
 from .table import Table
 from .text import (
     Bold,
+    Callout,
+    CalloutKind,
     ChannelMention,
     Code,
     CodeBlock,
@@ -541,6 +543,18 @@ class MessageBuilder:
     def quote(self, content: str) -> "MessageBuilder":
         """Add a block quote."""
         self._content.append(Quote(child=Text(content=content)))
+        return self
+
+    def callout(
+        self,
+        content: str,
+        kind: CalloutKind = CalloutKind.NOTE,
+        title: str | None = None,
+        emoji: str | None = None,
+        accent: str = "",
+    ) -> "MessageBuilder":
+        """Add a note, tip, important point, warning or caution."""
+        self._content.append(Callout(child=Text(content=content), kind=kind, title=title, emoji=emoji, accent=accent))
         return self
 
     def heading(self, content: str, level: int = 1) -> "MessageBuilder":

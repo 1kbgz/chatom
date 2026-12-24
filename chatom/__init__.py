@@ -126,6 +126,8 @@ from .format import (
     SYMPHONY_MESSAGEML,
     TELEGRAM_HTML,
     Bold,
+    Callout,
+    CalloutKind,
     ChannelMention,
     Code,
     CodeBlock,
@@ -225,6 +227,8 @@ __all__ = (
     # Base classes
     "BaseModel",
     "Bold",
+    "Callout",
+    "CalloutKind",
     "Capability",
     # Channel
     "Channel",

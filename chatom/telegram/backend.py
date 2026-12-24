@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager, suppress
 from datetime import datetime
 from logging import getLogger
 from typing import Any, ClassVar, cast
@@ -15,6 +15,8 @@ from ..base import (
     BackendCapabilities,
     Channel,
     Emoji,
+    Interaction,
+    InteractionType,
     Message,
     MessageType,
     Presence,
@@ -43,6 +45,26 @@ def _telegram_emoji(reaction: Any) -> Emoji:
     if getattr(reaction, "custom_emoji_id", None):
         return Emoji(id=reaction.custom_emoji_id, is_custom=True)
     return Emoji(name=str(reaction.type))
+
+
+def _telegram_keyboard(rows: list[dict[str, Any]]) -> Any:
+    """Build an inline keyboard from action rows in chatom's generic form.
+
+    Telegram has buttons only, so a menu in a row is left out.
+    """
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+    keyboard = [
+        [
+            InlineKeyboardButton(component["label"], url=component["url"])
+            if component.get("url")
+            else InlineKeyboardButton(component["label"], callback_data=component["action_id"])
+            for component in row.get("components", [])
+            if component.get("type") == "button"
+        ]
+        for row in rows
+    ]
+    return InlineKeyboardMarkup([row for row in keyboard if row])
 
 
 def _telegram_reaction_events(update: Any) -> list[ReactionEvent]:
@@ -100,6 +122,10 @@ class TelegramBackend(BackendBase):
 
     # Internal bot instance (set during connect)
     _bot: Any = None
+
+    # The one poller of the bot's updates, which the event and interaction streams share
+    _update_task: Any = None
+    _update_queues: Any = None
 
     # Cached bot info
     _bot_user_id: str | None = None
@@ -389,6 +415,9 @@ class TelegramBackend(BackendBase):
         reply_to_id = self._extract_reply_to_id(kwargs.pop("reply_to", None))
         if reply_to_id is not None:
             send_kwargs["reply_to_message_id"] = int(reply_to_id)
+
+        if kwargs.get("components"):
+            send_kwargs["reply_markup"] = _telegram_keyboard(kwargs["components"])
 
         # Pass through supported kwargs
         for key in ("disable_notification", "protect_content"):
@@ -820,9 +849,70 @@ class TelegramBackend(BackendBase):
         if channel is not None:
             channel_id = await self._resolve_channel_id(channel)
 
-        bot_user_id = self._bot_user_id
-        offset = 0
+        async with self._updates(skip_history) as updates:
+            while (update := await updates.get()) is not None:
+                try:
+                    events = self._update_events(update, channel_id, self._bot_user_id if skip_own else None)
+                except Exception as e:  # noqa: BLE001
+                    _log.warning("Error handling a Telegram update: %s", e)
+                    continue
+                for event in events:
+                    yield event
 
+    def _update_events(self, update: Any, channel_id: str | None, skip_user_id: str | None) -> list[TelegramMessage | ReactionEvent]:
+        """Return the message or the reactions in an update, unless the filters leave them out."""
+        if update.message_reaction is not None:
+            reacted = update.message_reaction
+            if skip_user_id and reacted.user and str(reacted.user.id) == skip_user_id:
+                return []
+            if channel_id and str(reacted.chat.id) != channel_id:
+                return []
+            return _telegram_reaction_events(reacted)
+
+        msg = update.message
+        if msg is None:
+            return []
+        if skip_user_id and msg.from_user and str(msg.from_user.id) == skip_user_id:
+            return []
+        if channel_id and str(msg.chat.id) != channel_id:
+            return []
+
+        message = TelegramMessage.from_telegram_message(msg)
+        # The Bot API cannot look up users by username, so remember the
+        # authors seen and resolve @username mentions against them.
+        if message.author is not None:
+            self.users.add(message.author)
+        message.resolve_username_mentions(lambda handle: self.users.get_by_handle(handle))
+        return [message]
+
+    @asynccontextmanager
+    async def _updates(self, skip_history: bool) -> AsyncIterator["asyncio.Queue[Any]"]:
+        """Give a queue of the bot's updates for the length of the block; None on it means the updates have ended.
+
+        Telegram gives a bot's updates to one caller at a time, so the event
+        and interaction streams share one poller: the first one starts it and
+        the last one to leave stops it. ``skip_history`` applies when the
+        poller starts.
+        """
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+        if self._update_queues is None:
+            self._update_queues = []
+        self._update_queues.append(queue)
+        if self._update_task is None:
+            self._update_task = asyncio.create_task(self._poll_updates(skip_history))
+        try:
+            yield queue
+        finally:
+            self._update_queues.remove(queue)
+            if not self._update_queues and self._update_task is not None:
+                task, self._update_task = self._update_task, None
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    async def _poll_updates(self, skip_history: bool) -> None:
+        """Poll Telegram for updates and put each on the queue of each stream."""
+        offset = 0
         # First call with offset=-1 to skip old updates if skip_history
         if skip_history:
             try:
@@ -831,51 +921,64 @@ class TelegramBackend(BackendBase):
                     offset = updates[-1].update_id + 1
             except Exception:  # noqa: BLE001, S110
                 pass
-
-        while True:
-            try:
-                updates = await self._bot.get_updates(
-                    offset=offset,
-                    timeout=30,
-                    allowed_updates=["message", "message_reaction"],
-                )
-
+        try:
+            while True:
+                try:
+                    updates = await self._bot.get_updates(
+                        offset=offset,
+                        timeout=30,
+                        allowed_updates=["message", "message_reaction", "callback_query"],
+                    )
+                except Exception as e:  # noqa: BLE001
+                    _log.warning("Error polling Telegram updates: %s", e)
+                    await asyncio.sleep(1)
+                    continue
                 for update in updates:
                     offset = update.update_id + 1
+                    for queue in self._update_queues:
+                        queue.put_nowait(update)
+        finally:
+            self._update_task = None
+            for queue in self._update_queues:
+                queue.put_nowait(None)
 
-                    if update.message_reaction is not None:
-                        reacted = update.message_reaction
-                        if skip_own and reacted.user and str(reacted.user.id) == bot_user_id:
-                            continue
-                        if channel_id and str(reacted.chat.id) != channel_id:
-                            continue
-                        for reaction in _telegram_reaction_events(reacted):
-                            yield reaction
-                        continue
+    async def stream_interactions(
+        self,
+        channel: str | Channel | None = None,
+    ) -> AsyncIterator[Interaction]:
+        """Stream presses of inline keyboard buttons in real-time using polling.
 
-                    if update.message is None:
-                        continue
+        Each is an :class:`~chatom.base.Interaction` whose ``action_id`` is the
+        button's callback data. Telegram shows a progress bar on a pressed
+        button until its press is answered, so each one is answered here.
 
-                    msg = update.message
+        Args:
+            channel: Optional chat to filter interactions by.
 
-                    # Skip bot's own messages
-                    if skip_own and msg.from_user and str(msg.from_user.id) == bot_user_id:
-                        continue
+        Yields:
+            Interaction: Each interaction as it arrives.
+        """
+        self._ensure_connected()
+        channel_id = await self._resolve_channel_id(channel) if channel is not None else None
 
-                    # Filter by channel if specified
-                    if channel_id and str(msg.chat.id) != channel_id:
-                        continue
-
-                    message = TelegramMessage.from_telegram_message(msg)
-                    # The Bot API cannot look up users by username, so remember the
-                    # authors seen and resolve @username mentions against them.
-                    if message.author is not None:
-                        self.users.add(message.author)
-                    message.resolve_username_mentions(lambda handle: self.users.get_by_handle(handle))
-                    yield message
-
-            except asyncio.CancelledError:
-                break
-            except Exception as e:  # noqa: BLE001
-                _log.warning("Error polling Telegram updates: %s", e)
-                await asyncio.sleep(1)
+        async with self._updates(skip_history=True) as updates:
+            while (update := await updates.get()) is not None:
+                pressed = update.callback_query
+                if pressed is None:
+                    continue
+                try:
+                    await self._bot.answer_callback_query(pressed.id)
+                except Exception as e:  # noqa: BLE001
+                    _log.warning("Could not answer a Telegram button press: %s", e)
+                chat_id = str(pressed.message.chat.id) if pressed.message else ""
+                if channel_id and chat_id != channel_id:
+                    continue
+                yield Interaction(
+                    id=str(pressed.id),
+                    type=InteractionType.BUTTON,
+                    action_id=pressed.data or "",
+                    user=TelegramUser(id=str(pressed.from_user.id), name=pressed.from_user.full_name or ""),
+                    channel=TelegramChannel(id=chat_id) if chat_id else None,
+                    message_id=str(pressed.message.message_id) if pressed.message else "",
+                    backend="telegram",
+                )

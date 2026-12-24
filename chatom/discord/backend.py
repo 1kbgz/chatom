@@ -7,7 +7,7 @@ import asyncio
 import importlib
 import re
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager, suppress
 from datetime import UTC, datetime
 from logging import getLogger
 from typing import Any, ClassVar
@@ -23,8 +23,11 @@ from ..base import (
     BackendCapabilities,
     Channel,
     ChannelType,
+    Embed,
     Emoji,
     Image,
+    Interaction,
+    InteractionType,
     Message,
     MessageReference,
     MessageType,
@@ -35,6 +38,7 @@ from ..base import (
     ReactionEventType,
     User,
 )
+from ..format.embed import FormattedEmbed
 from ..format.variant import Format
 from .channel import DiscordChannel, DiscordChannelType
 from .config import DiscordConfig
@@ -165,6 +169,51 @@ except ImportError:
     _discord_activity = None
 
 discord: Any = _discord
+
+# Discord's component types for a button and for a menu of fixed choices
+_DISCORD_INTERACTION_TYPES = {2: InteractionType.BUTTON, 3: InteractionType.SELECT}
+
+
+def _discord_view(rows: list[dict[str, Any]]) -> Any:
+    """Build the view discord.py sends from action rows as Discord's API takes them."""
+    view = discord.ui.View(timeout=None)
+    for index, row in enumerate(rows):
+        for component in row.get("components", []):
+            emoji = (component.get("emoji") or {}).get("name")
+            if component["type"] == 2:
+                item = discord.ui.Button(
+                    style=discord.ButtonStyle(component.get("style", 1)),
+                    label=component.get("label"),
+                    disabled=component.get("disabled", False),
+                    custom_id=component.get("custom_id"),
+                    url=component.get("url"),
+                    emoji=emoji,
+                    row=index,
+                )
+            else:
+                options = [
+                    discord.SelectOption(
+                        label=option["label"],
+                        value=option["value"],
+                        description=option.get("description"),
+                        emoji=(option.get("emoji") or {}).get("name"),
+                        default=option.get("default", False),
+                    )
+                    for option in component.get("options", [])
+                ]
+                item = discord.ui.Select(
+                    custom_id=component["custom_id"],
+                    placeholder=component.get("placeholder"),
+                    min_values=component.get("min_values", 1),
+                    max_values=component.get("max_values", 1),
+                    disabled=component.get("disabled", False),
+                    options=options,
+                    row=index,
+                )
+            view.add_item(item)
+    return view
+
+
 DiscordStatus: Any = getattr(_discord, "Status", None)
 Game: Any = getattr(_discord_activity, "Game", None)
 Activity: Any = getattr(_discord_activity, "Activity", None)
@@ -295,6 +344,9 @@ class DiscordBackend(BackendBase):
 
     # Discord.py client instance
     _client: Any = None
+    # The gateway connection, which the event and interaction streams share
+    _gateway_task: Any = None
+    _gateway_users: int = 0
 
     # Cached bot info (set during connect or on first get_bot_info call)
     _bot_user_id: str | None = None
@@ -789,11 +841,15 @@ class DiscordBackend(BackendBase):
             if embed:
                 send_kwargs["embed"] = embed
             if embeds:
-                send_kwargs["embeds"] = embeds
+                send_kwargs["embeds"] = [
+                    discord.Embed.from_dict(FormattedEmbed(embed=item).to_discord_dict()) if isinstance(item, Embed) else item for item in embeds
+                ]
             if file:
                 send_kwargs["file"] = file
             if files:
                 send_kwargs["files"] = files
+            if kwargs.get("components"):
+                send_kwargs["view"] = _discord_view(kwargs["components"])
             if reply_to_id is not None:
                 send_kwargs["reference"] = discord.MessageReference(
                     message_id=int(reply_to_id),
@@ -1803,39 +1859,101 @@ class DiscordBackend(BackendBase):
         self._client._original_on_message = original_handler
         _log.debug("stream_messages: Registered on_message handler, channel_id filter=%s", channel_id)
 
-        # Start the client's event loop if not already running
-        # The client needs to be connected to the gateway to receive events
-        client_task = None
-        _log.debug("stream_messages: is_ready=%s", self._client.is_ready())
-        if not self._client.is_ready():
+        async with self._gateway():
+            _log.debug("stream_messages: Client ready, starting message loop")
+            try:
+                while not stop_event.is_set():
+                    try:
+                        # Wait for messages with a timeout to allow checking stop_event
+                        event = await asyncio.wait_for(message_queue.get(), timeout=1.0)
+                        _log.debug("stream_events: Yielding %s", type(event).__name__)
+                        yield event
+                    except TimeoutError:
+                        continue
+            finally:
+                stop_event.set()
+
+    @asynccontextmanager
+    async def _gateway(self) -> AsyncIterator[None]:
+        """Keep the client connected to the gateway for the length of the block.
+
+        The event and interaction streams share the connection: the first one
+        to need it connects, unless the client is connected already, and the
+        last one to leave closes the connection it opened.
+        """
+        if not self._gateway_users and not self._client.is_ready():
             # Start the client in the background to connect to gateway
-            _log.debug("stream_messages: Starting client.connect()...")
-            client_task = asyncio.create_task(self._client.connect())
-            # Wait for the client to be ready
-            for i in range(30):  # Wait up to 30 seconds
+            self._gateway_task = asyncio.create_task(self._client.connect())
+            for _ in range(30):  # Wait up to 30 seconds
                 await asyncio.sleep(1)
-                _log.debug("stream_messages: Waiting for ready... %d/30 is_ready=%s", i + 1, self._client.is_ready())
                 if self._client.is_ready():
                     break
             else:
+                task, self._gateway_task = self._gateway_task, None
+                task.cancel()
                 raise RuntimeError("Discord client failed to connect to gateway")
-        _log.debug("stream_messages: Client ready, starting message loop")
-
+        self._gateway_users += 1
         try:
-            while not stop_event.is_set():
-                try:
-                    # Wait for messages with a timeout to allow checking stop_event
-                    event = await asyncio.wait_for(message_queue.get(), timeout=1.0)
-                    _log.debug("stream_events: Yielding %s", type(event).__name__)
-                    yield event
-                except TimeoutError:
-                    continue
+            yield
         finally:
-            # Clean up
-            stop_event.set()
-            if client_task:
-                client_task.cancel()
-                try:
-                    await client_task
-                except asyncio.CancelledError:
-                    pass
+            self._gateway_users -= 1
+            if not self._gateway_users and self._gateway_task is not None:
+                task, self._gateway_task = self._gateway_task, None
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    async def stream_interactions(
+        self,
+        channel: str | Channel | None = None,
+    ) -> AsyncIterator[Interaction]:
+        """Stream presses of buttons and choices from menus in real-time.
+
+        Each is an :class:`~chatom.base.Interaction` whose ``action_id`` is the
+        component's ``custom_id``. Discord shows a failure unless an
+        interaction is answered within three seconds, so each one is
+        acknowledged here without changing the message.
+
+        Args:
+            channel: Optional channel to filter interactions (ID string or Channel object).
+
+        Yields:
+            Interaction: Each interaction as it arrives.
+        """
+        if self._client is None:
+            raise RuntimeError("Not connected to Discord")
+        if not HAS_DISCORD:
+            raise RuntimeError("discord.py is not installed")
+
+        channel_id = await self._resolve_channel_id(channel) if channel is not None else None
+        queue: asyncio.Queue[Interaction] = asyncio.Queue()
+
+        async def on_interaction(interaction: Any) -> None:
+            if interaction.type != discord.InteractionType.component:
+                return
+            if not interaction.response.is_done():
+                # The view the buttons were sent in may acknowledge it first
+                with suppress(discord.HTTPException, discord.InteractionResponded):
+                    await interaction.response.defer()
+            if channel_id and str(interaction.channel_id) != channel_id:
+                return
+            data = interaction.data or {}
+            await queue.put(
+                Interaction(
+                    id=str(interaction.id),
+                    type=_DISCORD_INTERACTION_TYPES.get(data.get("component_type"), InteractionType.OTHER),
+                    action_id=data.get("custom_id", ""),
+                    values=list(data.get("values") or []),
+                    user=DiscordUser(id=str(interaction.user.id), name=interaction.user.name or "") if interaction.user else None,
+                    channel=DiscordChannel(id=str(interaction.channel_id)),
+                    message_id=str(interaction.message.id) if interaction.message else "",
+                    response_token=interaction.token,
+                    created_at=interaction.created_at,
+                    backend="discord",
+                )
+            )
+
+        self._client.event(on_interaction)
+        async with self._gateway():
+            while True:
+                yield await queue.get()

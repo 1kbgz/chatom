@@ -419,17 +419,12 @@ async def _send_one(backend: BackendBase, msg: Message, on_sent: Callable[[Messa
         kwargs["reply_to"] = msg.reply_to
     elif msg.reference is not None and msg.reference.message_id:
         kwargs["reply_to"] = msg.reference.message_id
-    if msg.components is not None and msg.components.rows:
-        from chatom.format import attach_components_for_backend
-
-        kwargs["content"] = msg.content
-        attach_components_for_backend(kwargs, msg.components, backend.get_format())
-        content_to_send = str(kwargs.pop("content"))
-    else:
-        content_to_send = msg.content
+    # A DiscordMessage holds its components as a list of Discord's own payloads
+    if msg.components if isinstance(msg.components, list) else msg.components is not None and msg.components.rows:
+        kwargs["components"] = msg.components
     sent = await backend.send_message(
         channel=channel,
-        content=content_to_send,
+        content=msg.content,
         **kwargs,
     )
     if on_sent is not None:

@@ -16,6 +16,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from pydantic import Field, model_validator
@@ -30,11 +31,15 @@ from ..base import (
     Channel,
     Emoji,
     Image,
+    Interaction,
+    InteractionType,
     Message,
     MessageReference,
     MessageType,
     Presence,
     PresenceStatus as BasePresenceStatus,
+    ReactionEvent,
+    ReactionEventType,
     User,
 )
 from ..format.variant import Format
@@ -101,6 +106,7 @@ PRESENCE_MAP = {
 # again. The BDK signs in again only after a 401; the agent can instead answer 400
 # "Failed to lookup user" for every message with a mention.
 _SESSION_ERRORS = ("Failed to lookup user", "Can't retrieve session")
+_SERVICE_ACCOUNT = "SYSTEM"  # account type of a bot; a person's is NORMAL
 _LOOKUP_FAILED = re.compile(r'Failed to lookup user \\?"(\d+)')
 
 
@@ -146,6 +152,13 @@ def _rejected_content(error: Exception) -> str | None:
     except (TypeError, ValueError, AttributeError):
         reason = None
     return str(reason or body or error)[:300]
+
+
+def _user_field(user_data: Any, name: str) -> str:
+    """Read a field of a Symphony user, which a detail record keeps under its attributes."""
+    if isinstance(user_data, dict):
+        return user_data.get(name) or ""
+    return getattr(user_data, name, None) or getattr(getattr(user_data, "user_attributes", None), name, None) or ""
 
 
 def _symphony_attachments(attachments_info: Any, stream_id: str, message_id: str) -> list[Attachment]:
@@ -232,6 +245,8 @@ class SymphonyBackend(BackendBase):
     _bdk: Any = None
     _bot_user_id_int: int | None = None
     _bot_user_name_cached: str | None = None
+    _datafeed_task: Any = None
+    _datafeed_listeners: int = 0
 
     @model_validator(mode="after")
     def _declare_reaction_capability(self) -> "SymphonyBackend":
@@ -462,11 +477,15 @@ class SymphonyBackend(BackendBase):
             if not email and username and "@" in username:
                 email = username
 
+            account_type = _user_field(user_data, "account_type")
             user = SymphonyUser(
                 id=str(uid),
                 name=display_name or username or "",
                 handle=username or "",
                 email=email or "",
+                department=_user_field(user_data, "department"),
+                account_type=account_type,
+                is_bot=account_type == _SERVICE_ACCOUNT,
             )
             self.users.add(user)
             return user
@@ -480,15 +499,18 @@ class SymphonyBackend(BackendBase):
         ``get_user_detail`` is an admin endpoint and returns 403 for a bot
         without admin entitlements, which is the normal case on a shared pod.
         ``list_users_by_ids`` carries the same fields and needs no privileges,
-        so it is tried first and the admin call is only a fallback.
+        so it is tried first and the admin call is only a fallback. The bot's
+        own pod is searched before the directory, which leaves out the
+        department.
         """
-        try:
-            results = await user_service.list_users_by_ids([user_id])
-            users = results.get("users", []) if isinstance(results, dict) else getattr(results, "users", None) or []
-            if users:
-                return users[0]
-        except Exception:  # noqa: BLE001, S110
-            pass
+        for local in (True, False):
+            try:
+                results = await user_service.list_users_by_ids([user_id], local=local)
+                users = results.get("users", []) if isinstance(results, dict) else getattr(results, "users", None) or []
+                if users:
+                    return users[0]
+            except Exception:  # noqa: BLE001, S110
+                pass
         try:
             return await user_service.get_user_detail(user_id)
         except Exception:  # noqa: BLE001
@@ -525,11 +547,15 @@ class SymphonyBackend(BackendBase):
             if not email and username and "@" in username:
                 email = username
 
+            account_type = _user_field(user_data, "account_type")
             user = SymphonyUser(
                 id=str(uid),
-                name=display_name or username,
-                handle=username,
+                name=display_name or username or "",
+                handle=username or "",
                 email=email or "",
+                department=_user_field(user_data, "department"),
+                account_type=account_type,
+                is_bot=account_type == _SERVICE_ACCOUNT,
             )
             self.users.add(user)
             return user
@@ -751,9 +777,9 @@ class SymphonyBackend(BackendBase):
         return the most recent *limit* of them, newest-first.
 
         Symphony's ``list_messages`` returns oldest-first from a ``since``
-        timestamp, so we skip-paginate a lower bound to fetch all messages,
-        widening the lower bound in growing windows when the caller gave no
-        ``after`` bound.
+        timestamp, so each later page is asked for from the newest message
+        already held (some pods ignore ``skip``), widening the lower bound in
+        growing windows when the caller gave no ``after`` bound.
         """
         message_service = self._bdk.messages()
         now_ms = int(datetime.now(UTC).timestamp() * 1000)
@@ -761,25 +787,27 @@ class SymphonyBackend(BackendBase):
         max_backstop_ms = now_ms - int(timedelta(days=90).total_seconds() * 1000)
 
         async def page_from(start_ms: int) -> list:
-            """Fetch ALL messages at/after ``start_ms`` via skip pagination."""
+            """Fetch ALL messages at/after ``start_ms``, paging by time."""
             collected: list = []
-            skip = 0
+            seen: set[str] = set()
+            since = start_ms
             while True:
                 try:
                     batch = await message_service.list_messages(
                         stream_id=channel_id,
-                        since=start_ms,
-                        skip=skip,
+                        since=since,
                         limit=page_limit,
                     )
                 except Exception as e:
                     raise RuntimeError(f"Failed to fetch messages: {e}") from e
-                if not batch:
+                new = [msg for msg in batch if msg.message_id not in seen]
+                seen.update(msg.message_id for msg in new)
+                collected.extend(new)
+                newest = max((msg.timestamp for msg in batch), default=since)
+                # A short page is the last, and so is one that holds nothing new or does not move the time on.
+                if len(batch) < page_limit or not new or newest <= since:
                     break
-                collected.extend(batch)
-                if len(batch) < page_limit:
-                    break
-                skip += len(batch)
+                since = newest
             return collected
 
         if since_ms is not None:
@@ -805,9 +833,16 @@ class SymphonyBackend(BackendBase):
         return messages[:limit]
 
     def _convert_messages(self, messages_data: list, channel_id: str) -> list[Message]:
-        """Convert raw V4Message objects to SymphonyMessage instances."""
+        """Convert raw V4Message objects to SymphonyMessage instances.
+
+        Symphony returns some messages without their text, a deleted post for
+        one. Those are left out.
+        """
         messages: list[Message] = []
         for msg in messages_data:
+            if getattr(msg, "message", None) is None:
+                log.warning("Left out a message in %s that Symphony returned without its text", channel_id)
+                continue
             data = getattr(msg, "data", None)
             author = None
             if msg.user:
@@ -1633,6 +1668,63 @@ class SymphonyBackend(BackendBase):
         # The service rejects an empty emoji, so removal omits the field.
         await self._post_reaction(message, None, channel)
 
+    async def fetch_reactions(
+        self,
+        message: str | Message,
+        channel: str | Channel | None = None,
+    ) -> list[ReactionEvent]:
+        """Fetch the reactions on a message.
+
+        Args:
+            message: The message to read reactions from (ID string or Message object).
+            channel: The stream containing the message (not used).
+
+        Returns:
+            One added-reaction event per user and emoji, oldest first.
+
+        Raises:
+            NotImplementedError: Unless ``use_internal_reactions`` is set.
+        """
+        if not self.config.use_internal_reactions:
+            raise NotImplementedError(
+                "Symphony's public Agent and Pod REST APIs expose no endpoint for a bot to read reactions. Set "
+                "SymphonyConfig.use_internal_reactions to opt in to the internal maestro service, which is not part of "
+                "Symphony's published API and may change without notice."
+            )
+        if self._bdk is None:
+            raise RuntimeError("Not connected to Symphony. Call connect() first.")
+        message_id = message.id if isinstance(message, Message) else message
+
+        session_token = await self._bdk._bot_session.session_token
+        url = f"{self.config.scheme}://{self.config.host}:{self.config.port}{self._REACTIONS_PATH}"
+        request = Request(
+            f"{url}?initialMessageId={quote(self._standard_base64_message_id(message_id), safe='')}",
+            headers={"Accept": "application/json", "sessionToken": session_token},
+        )
+
+        def _get() -> dict:
+            with urlopen(request, timeout=self.config.timeout) as response:
+                return json.loads(response.read() or b"{}")
+
+        try:
+            found = (await asyncio.to_thread(_get)).get("reactions") or {}
+        except HTTPError as exc:
+            detail = exc.read().decode(errors="replace")
+            raise RuntimeError(f"Symphony reaction request failed ({exc.code}): {detail}") from exc
+
+        reactions = [
+            ReactionEvent(
+                user=SymphonyUser(id=str(entry["userId"])),
+                emoji=Emoji(unicode=emoji),
+                event_type=ReactionEventType.ADDED,
+                timestamp=datetime.fromtimestamp(entry["ts"] / 1000, tz=UTC),
+                backend=self.name,
+            )
+            for emoji, entries in found.items()
+            for entry in entries
+        ]
+        return sorted(reactions, key=lambda reaction: reaction.timestamp)
+
     def mention_user(self, user: User) -> str:
         """Format a user mention for Symphony.
 
@@ -1990,8 +2082,6 @@ class SymphonyBackend(BackendBase):
 
                 await self._queue.put(_attach_reply(symphony_msg, getattr(msg, "parent_message_id", None)))
 
-        # Set up the datafeed
-        datafeed_loop = self._bdk.datafeed()
         collector = MessageCollector(
             message_queue,
             channel_id,
@@ -2001,25 +2091,91 @@ class SymphonyBackend(BackendBase):
             skip_own,
             skip_history,
         )
-        datafeed_loop.subscribe(collector)
 
-        # Start datafeed in background
-        datafeed_task = asyncio.create_task(datafeed_loop.start())
-
-        try:
-            while not stop_event.is_set():
-                try:
-                    # Wait for messages with a timeout to allow checking stop_event
-                    message = await asyncio.wait_for(message_queue.get(), timeout=1.0)
-                    yield message
-                except TimeoutError:
-                    continue
-        finally:
-            # Clean up
-            stop_event.set()
-            await datafeed_loop.stop()
-            datafeed_task.cancel()
+        async with self._datafeed_listener(collector):
             try:
-                await datafeed_task
-            except asyncio.CancelledError:
-                pass
+                while not stop_event.is_set():
+                    try:
+                        # Wait for messages with a timeout to allow checking stop_event
+                        message = await asyncio.wait_for(message_queue.get(), timeout=1.0)
+                        yield message
+                    except TimeoutError:
+                        continue
+            finally:
+                stop_event.set()
+
+    @contextlib.asynccontextmanager
+    async def _datafeed_listener(self, listener: Any) -> AsyncIterator[None]:
+        """Subscribe a listener to the datafeed for the length of the block.
+
+        The BDK has one datafeed loop, which the message and interaction
+        streams share: the first listener starts it and the last one to leave
+        stops it.
+        """
+        datafeed_loop = self._bdk.datafeed()
+        datafeed_loop.subscribe(listener)
+        if self._datafeed_task is None:
+            self._datafeed_task = asyncio.create_task(datafeed_loop.start())
+        self._datafeed_listeners += 1
+        try:
+            yield
+        finally:
+            datafeed_loop.unsubscribe(listener)
+            self._datafeed_listeners -= 1
+            if not self._datafeed_listeners:
+                datafeed_task, self._datafeed_task = self._datafeed_task, None
+                await datafeed_loop.stop()
+                datafeed_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await datafeed_task
+
+    async def stream_interactions(
+        self,
+        channel: str | Channel | None = None,
+    ) -> AsyncIterator[Interaction]:
+        """Stream Symphony Elements actions, such as a press of a button in a form the bot posted.
+
+        Each is an :class:`~chatom.base.Interaction` whose ``action_id`` is the
+        name of the button pressed. Its ``metadata`` holds the id of the form
+        (``form_id``) and the values submitted with it (``form_values``).
+
+        Args:
+            channel: Optional stream to filter actions (ID string or Channel object).
+
+        Yields:
+            Interaction: Each action as it arrives.
+        """
+        if self._bdk is None:
+            raise RuntimeError("Symphony not connected")
+        if not HAS_SYMPHONY:
+            raise RuntimeError("symphony-bdk-python required for streaming")
+
+        filter_channel = self.normalize_channel_id(await self._resolve_channel_id(channel)) if channel is not None else None
+        queue: asyncio.Queue[Interaction] = asyncio.Queue()
+        backend = self
+
+        class ActionCollector(RealTimeEventListener):
+            """Internal listener that puts Elements actions into the queue."""
+
+            async def on_symphony_elements_action(self, initiator: V4Initiator, event: Any):
+                stream_id = event.stream.stream_id
+                if filter_channel is not None and backend.normalize_channel_id(stream_id) != filter_channel:
+                    return
+                values = dict(event.form_values or {})
+                user = initiator.user
+                await queue.put(
+                    Interaction(
+                        type=InteractionType.BUTTON,
+                        # Symphony gives the name of the pressed button as the form value `action`
+                        action_id=str(values.get("action", "")),
+                        user=SymphonyUser(id=str(user.user_id), name=user.display_name or "") if user else None,
+                        channel=SymphonyChannel(id=stream_id),
+                        message_id=event.form_message_id or "",
+                        backend=backend.name,
+                        metadata={"form_id": event.form_id, "form_values": values},
+                    )
+                )
+
+        async with self._datafeed_listener(ActionCollector()):
+            while True:
+                yield await queue.get()

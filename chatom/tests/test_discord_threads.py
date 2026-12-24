@@ -7,8 +7,9 @@ from unittest.mock import AsyncMock, MagicMock
 import discord
 import pytest
 
-from chatom.base import Channel, Message
+from chatom.base import Channel, Embed, Message
 from chatom.discord import DiscordBackend, DiscordConfig
+from chatom.format import ButtonStyle, ComponentContainer, SelectOption
 
 
 def _sent(channel_id):
@@ -116,3 +117,29 @@ async def test_read_thread_reads_thread_channel(monkeypatch):
 
     fetch_messages.assert_awaited_once_with("500", limit=10)
     assert result == messages
+
+
+@pytest.mark.asyncio
+async def test_send_message_converts_embeds():
+    channel = _channel(100)
+    backend = _backend({100: channel})
+
+    await backend.send_message("100", "hi", embeds=[Embed(title="Warning", description="Disk full", color=0xD29922)])
+
+    (sent,) = channel.send.await_args.kwargs["embeds"]
+    assert isinstance(sent, discord.Embed)
+    assert (sent.title, sent.description, sent.color.value) == ("Warning", "Disk full", 0xD29922)
+
+
+@pytest.mark.asyncio
+async def test_send_message_sends_components_as_a_view():
+    channel = _channel(100)
+    backend = _backend({100: channel})
+    components = ComponentContainer().add_button("Ack", "acknowledge", style=ButtonStyle.DANGER)
+    components.add_select("pick", [SelectOption(label="Production", value="prod")])
+
+    await backend.send_message("100", "hi", components=components)
+
+    button, select = channel.send.await_args.kwargs["view"].children
+    assert (button.label, button.custom_id, button.style, button.row) == ("Ack", "acknowledge", discord.ButtonStyle.danger, 0)
+    assert (select.custom_id, [option.value for option in select.options], select.row) == ("pick", ["prod"], 1)

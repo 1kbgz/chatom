@@ -476,6 +476,25 @@ class TestSendMessagesThread:
         assert len(mock_backend.sent_messages) == 1
         assert _mock_sent_kwargs[0]["embeds"] == [embed]
 
+    def test_send_discord_message_with_its_own_components(self, mock_backend):
+        """A DiscordMessage holds components as a list of Discord payloads, with or without any in it."""
+        from chatom.discord import DiscordMessage
+
+        queue = Queue()
+        thread = threading.Thread(target=_send_messages_thread, args=(queue, mock_backend), daemon=True)
+        thread.start()
+
+        row = {"type": 1, "components": [{"type": 2, "custom_id": "acknowledge", "label": "Ack", "style": 1}]}
+        queue.put(DiscordMessage(channel=Channel(id="C123"), content="plain"))
+        queue.put(DiscordMessage(channel=Channel(id="C123"), content="with buttons", components=[row]))
+        queue.put(None)
+        queue.join()
+        thread.join(timeout=2.0)
+
+        assert [message.content for message in mock_backend.sent_messages] == ["plain", "with buttons"]
+        assert "components" not in _mock_sent_kwargs[0]
+        assert _mock_sent_kwargs[1]["components"] == [row]
+
     def test_send_message_without_attachments_no_kwargs(self, mock_backend):
         """Test that no extra kwargs are passed when there are no attachments."""
         queue = Queue()

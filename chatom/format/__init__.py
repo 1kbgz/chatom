@@ -32,6 +32,8 @@ from .safe_html import SAFE_HTML_CLASSES, SAFE_HTML_TAGS, message_to_safe_html, 
 from .table import Table, TableAlignment, TableCell, TableRow
 from .text import (
     Bold,
+    Callout,
+    CalloutKind,
     ChannelMention,
     Code,
     CodeBlock,
@@ -90,6 +92,8 @@ __all__ = (
     # Interactive Components
     "Button",
     "ButtonStyle",
+    "Callout",
+    "CalloutKind",
     "ChannelMention",
     "Code",
     "CodeBlock",

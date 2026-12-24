@@ -292,12 +292,14 @@ class DiscordMessage(Message):
         """
         from chatom.format import Format
 
-        content = formatted.render(Format.DISCORD_MARKDOWN)
-
+        message = Message.from_formatted(formatted, backend="discord")
         return cls(
-            content=content,
+            content=message.content,
             backend="discord",
-            metadata=dict(formatted.metadata),
+            attachments=message.attachments,
+            embeds=message.embeds,
+            components=message.components.render(Format.DISCORD_MARKDOWN) if message.components else [],
+            metadata=message.metadata,
             **kwargs,
         )
 

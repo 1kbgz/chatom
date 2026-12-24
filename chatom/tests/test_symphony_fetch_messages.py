@@ -1,14 +1,16 @@
 """Tests for Symphony backend fetch_messages range + pagination logic."""
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from chatom.base import Message
+from chatom.base import InteractionType, Message, ReactionEventType
 from chatom.symphony.backend import SymphonyBackend, _message_identifiers
+from chatom.symphony.config import SymphonyConfig
 
 
 def _make_v4_message(message_id: str, timestamp_ms: int, user_id: int = 1001):
@@ -180,6 +182,27 @@ class TestFetchRange:
         assert len(ids) == len(set(ids))
         assert mock_list_messages.call_count >= 2  # skip pagination engaged
 
+    def test_pages_by_time_when_the_pod_ignores_skip(self, backend, mock_list_messages):
+        now = datetime.now(UTC)
+        all_messages = _make_messages_in_range(_ms(now - timedelta(hours=2)), _ms(now - timedelta(minutes=1)), 1200)
+
+        async def ignores_skip(stream_id, since, skip=0, limit=500):
+            return [m for m in all_messages if m.timestamp >= since][:limit]
+
+        mock_list_messages.side_effect = ignores_skip
+
+        result = asyncio.run(backend._fetch_range("stream123", limit=2000, since_ms=_ms(now - timedelta(hours=3)), until_ms=None))
+
+        assert [m.id for m in result] == [m.message_id for m in reversed(all_messages)]
+
+    def test_message_without_text_is_left_out(self, backend):
+        deleted = _make_v4_message("deleted", 1000)
+        deleted.message = None
+
+        converted = backend._convert_messages([deleted, _make_v4_message("kept", 2000)], "stream-1")
+
+        assert [m.id for m in converted] == ["kept"]
+
     def test_empty_channel(self, backend, mock_list_messages):
         mock_list_messages.side_effect = _make_side_effect([])
         result = asyncio.run(backend._fetch_range("stream123", limit=50, since_ms=None, until_ms=None))
@@ -249,16 +272,20 @@ class TestFetchMessagesDispatch:
 class _FakeUserService:
     """Stands in for the BDK user service, recording which endpoint was used."""
 
-    def __init__(self, *, admin_allowed: bool, by_ids_allowed: bool = True):
+    def __init__(self, *, admin_allowed: bool, by_ids_allowed: bool = True, in_pod: bool = True, account_type: str = "NORMAL"):
         self.admin_allowed = admin_allowed
         self.by_ids_allowed = by_ids_allowed
+        self.in_pod = in_pod
+        self.account_type = account_type
         self.calls: list[str] = []
 
-    async def list_users_by_ids(self, ids):
+    async def list_users_by_ids(self, ids, local=False):
         self.calls.append("list_users_by_ids")
         if not self.by_ids_allowed:
             raise RuntimeError("not permitted")
-        return {"users": [{"id": ids[0], "display_name": "Tim Paine"}]}
+        if local and not self.in_pod:
+            return {"users": []}
+        return {"users": [{"id": ids[0], "display_name": "Tim Paine", "department": "Research", "account_type": self.account_type}]}
 
     async def get_user_detail(self, user_id):
         self.calls.append("get_user_detail")
@@ -291,7 +318,31 @@ async def test_user_detail_falls_back_to_admin_endpoint():
     detail = await SymphonyBackend._user_detail(service, 1)
 
     assert detail is not None
-    assert service.calls == ["list_users_by_ids", "get_user_detail"]
+    assert service.calls == ["list_users_by_ids", "list_users_by_ids", "get_user_detail"]
+
+
+@pytest.mark.asyncio
+async def test_user_detail_searches_the_directory_for_a_user_outside_the_pod():
+    service = _FakeUserService(admin_allowed=False, in_pod=False)
+
+    detail = await SymphonyBackend._user_detail(service, 1)
+
+    assert detail is not None
+    assert service.calls == ["list_users_by_ids", "list_users_by_ids"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("account_type", "is_bot"), [("NORMAL", False), ("SYSTEM", True)])
+async def test_user_fetched_by_id_has_department_and_bot_flag(account_type, is_bot):
+    backend = SymphonyBackend()
+    backend._bdk = MagicMock()
+    backend._bdk.users.return_value = _FakeUserService(admin_allowed=False, account_type=account_type)
+
+    user = await backend.fetch_user("349026222366053")
+
+    assert user.department == "Research"
+    assert user.account_type == account_type
+    assert user.is_bot is is_bot
 
 
 @pytest.mark.asyncio
@@ -372,3 +423,128 @@ class TestInternalReactions:
             await backend.add_reaction(message="abc", emoji="\N{THUMBS UP SIGN}")
         with pytest.raises(NotImplementedError, match="use_internal_reactions"):
             await backend.remove_reaction(message="abc", emoji="\N{THUMBS UP SIGN}")
+
+
+class TestFetchReactions:
+    @pytest.mark.asyncio
+    async def test_refused_without_the_flag(self):
+        with pytest.raises(NotImplementedError, match="use_internal_reactions"):
+            await SymphonyBackend().fetch_reactions("message-1")
+
+    @pytest.mark.asyncio
+    async def test_returns_each_reaction_oldest_first(self):
+        backend = SymphonyBackend(config=SymphonyConfig(host="pod.example.com", use_internal_reactions=True))
+        backend._bdk = MagicMock()
+        backend._bdk._bot_session.session_token = asyncio.sleep(0, "token")
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {"reactions": {"\N{EYES}": [{"userId": 2, "ts": 2000}], "\N{THUMBS UP SIGN}": [{"userId": 1, "ts": 1000}, {"userId": 2, "ts": 3000}]}}
+        ).encode()
+
+        with patch("chatom.symphony.backend.urlopen", return_value=response) as opened:
+            reactions = await backend.fetch_reactions("ab-cd_ef")
+
+        request = opened.call_args.args[0]
+        assert request.full_url.endswith("/maestro/reactions/v1/message?initialMessageId=ab%2Bcd%2Fef")
+        assert request.get_method() == "GET"
+        assert request.get_header("Sessiontoken") == "token"
+        assert [(r.user_id, r.emoji.unicode, r.timestamp.timestamp()) for r in reactions] == [
+            ("1", "\N{THUMBS UP SIGN}", 1.0),
+            ("2", "\N{EYES}", 2.0),
+            ("2", "\N{THUMBS UP SIGN}", 3.0),
+        ]
+        assert all(r.event_type == ReactionEventType.ADDED and r.backend == "symphony" for r in reactions)
+
+
+class _FakeDatafeed:
+    """Stands in for the BDK's datafeed loop, which runs until it is stopped."""
+
+    def __init__(self):
+        self.listeners = []
+        self.starts = 0
+        self.stops = 0
+        self._stopped = asyncio.Event()
+
+    def subscribe(self, listener):
+        self.listeners.append(listener)
+
+    def unsubscribe(self, listener):
+        self.listeners.remove(listener)
+
+    async def start(self):
+        self.starts += 1
+        await self._stopped.wait()
+
+    async def stop(self):
+        self.stops += 1
+        self._stopped.set()
+
+    async def press(self, stream_id, action, form_id="issue-7"):
+        initiator = SimpleNamespace(user=SimpleNamespace(user_id=42, display_name="Taylor Example"))
+        event = SimpleNamespace(
+            stream=SimpleNamespace(stream_id=stream_id), form_message_id="form-message", form_id=form_id, form_values={"action": action}
+        )
+        for listener in list(self.listeners):
+            await listener.on_symphony_elements_action(initiator, event)
+
+
+@pytest.fixture
+def streaming_backend():
+    backend = SymphonyBackend()
+    backend._bdk = MagicMock()
+    return backend
+
+
+class TestStreamInteractions:
+    @pytest.mark.asyncio
+    async def test_button_press_becomes_an_interaction(self, streaming_backend):
+        datafeed = _FakeDatafeed()
+        streaming_backend._bdk.datafeed.return_value = datafeed
+        stream = streaming_backend.stream_interactions()
+        pending = asyncio.ensure_future(anext(stream))
+        await asyncio.sleep(0)
+
+        await datafeed.press("stream-1", "acknowledge")
+        interaction = await pending
+
+        assert interaction.type == InteractionType.BUTTON
+        assert interaction.action_id == "acknowledge"
+        assert interaction.user_id == "42"
+        assert interaction.channel_id == "stream-1"
+        assert interaction.message_id == "form-message"
+        assert interaction.backend == "symphony"
+        assert interaction.metadata == {"form_id": "issue-7", "form_values": {"action": "acknowledge"}}
+
+        await stream.aclose()
+        assert datafeed.listeners == []
+        assert (datafeed.starts, datafeed.stops) == (1, 1)
+
+    @pytest.mark.asyncio
+    async def test_channel_filter_ignores_the_form_of_the_stream_id(self, streaming_backend):
+        datafeed = _FakeDatafeed()
+        streaming_backend._bdk.datafeed.return_value = datafeed
+        stream = streaming_backend.stream_interactions(channel="ab-cd_ef")
+        pending = asyncio.ensure_future(anext(stream))
+        await asyncio.sleep(0)
+
+        await datafeed.press("other", "ignored")
+        await datafeed.press("ab+cd/ef==", "kept")
+
+        assert (await pending).action_id == "kept"
+        await stream.aclose()
+
+    @pytest.mark.asyncio
+    async def test_datafeed_is_shared_with_another_listener(self, streaming_backend):
+        datafeed = _FakeDatafeed()
+        streaming_backend._bdk.datafeed.return_value = datafeed
+
+        async with streaming_backend._datafeed_listener(AsyncMock()):
+            stream = streaming_backend.stream_interactions()
+            pending = asyncio.ensure_future(anext(stream))
+            await asyncio.sleep(0)
+            await datafeed.press("stream-1", "acknowledge")
+            await pending
+            await stream.aclose()
+            assert (datafeed.starts, datafeed.stops) == (1, 0)
+
+        assert (datafeed.starts, datafeed.stops) == (1, 1)
