@@ -443,17 +443,8 @@ class SymphonyMessage(Message):
         Returns:
             SymphonyMessage: A new SymphonyMessage instance.
         """
-        from chatom.format import Format
-
-        content = formatted.render(Format.SYMPHONY_MESSAGEML)
-
         if "stream_id" in kwargs and "channel" not in kwargs:
             kwargs["channel"] = SymphonyChannel(id=kwargs.pop("stream_id"))
 
-        return cls(
-            content=content,
-            message_ml=content,
-            formatted_content=content,
-            metadata=dict(formatted.metadata),
-            **kwargs,
-        )
+        message = super().from_formatted(formatted, backend="symphony", **kwargs)
+        return message.model_copy(update={"message_ml": message.content, "formatted_content": message.content})

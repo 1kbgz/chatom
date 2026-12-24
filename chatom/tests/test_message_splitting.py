@@ -4,8 +4,9 @@ import pytest
 
 from chatom.backend import BackendBase
 from chatom.backend.split import split_content
-from chatom.base import BackendCapabilities, Channel, Message
+from chatom.base import BackendCapabilities, Channel, Embed, EmbedField, Message
 from chatom.discord.testing import MockDiscordBackend
+from chatom.format import ComponentContainer, Format
 from chatom.irc.testing import MockIRCBackend
 from chatom.symphony import SymphonyBackend
 
@@ -134,3 +135,62 @@ def test_matrix_limit_leaves_room_in_a_matrix_event():
 
     # body and formatted_body both carry the text inside a 65536-byte event
     assert 4000 < MATRIX_CAPABILITIES.max_message_length * 2 < 65536
+
+
+class TestEmbedsAndComponents:
+    """Arguments of send_message that only some backends take as they are."""
+
+    EMBED = Embed(title="Status", description="CPU & memory", fields=[EmbedField(name="Host", value="<db1>")])
+
+    @staticmethod
+    def _backend(fmt: Format) -> _RecordingBackend:
+        backend = _RecordingBackend()
+        backend.__dict__["capabilities"] = BackendCapabilities(max_message_length=4000)
+        backend.__class__ = type("Recording", (_RecordingBackend,), {"format": fmt})
+        return backend
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("fmt", "expected"),
+        [
+            (Format.MARKDOWN, "Report\n\n**Status**\nCPU & memory\n**Host**: <db1>"),
+            (Format.PLAINTEXT, "Report\n\nStatus\nCPU & memory\nHost: <db1>"),
+            (Format.TELEGRAM_HTML, "Report\n\n<b>Status</b>\nCPU &amp; memory\n<b>Host</b>: &lt;db1&gt;"),
+            (Format.HTML, "Report<br/><br/><b>Status</b><br/>CPU &amp; memory<br/><b>Host</b>: &lt;db1&gt;"),
+            (
+                Format.SYMPHONY_MESSAGEML,
+                (
+                    'Report<card accent="tempo-bg-color--blue"><header>Status</header><body><p>CPU &amp; memory</p>'
+                    "<table><thead><tr><td>Field</td><td>Value</td></tr></thead><tbody><tr><td>Host</td><td>&lt;db1&gt;</td></tr></tbody></table>"
+                    "</body></card>"
+                ),
+            ),
+        ],
+    )
+    async def test_embed_is_sent_as_text_where_the_backend_has_no_embeds(self, fmt, expected):
+        backend = self._backend(fmt)
+        await backend.send_message("C1", "Report", embeds=[self.EMBED])
+        assert backend.calls == [(expected, {})]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("fmt", [Format.SLACK_MARKDOWN, Format.DISCORD_MARKDOWN])
+    async def test_embed_is_left_to_a_backend_that_shows_embeds(self, fmt):
+        backend = self._backend(fmt)
+        await backend.send_message("C1", "Report", embeds=[self.EMBED])
+        assert backend.calls == [("Report", {"embeds": [self.EMBED]})]
+
+    @pytest.mark.asyncio
+    async def test_components_are_rendered_for_the_backend(self):
+        buttons = ComponentContainer(form_id="poll").add_button("Go", "go")
+
+        symphony, discord, slack = (self._backend(fmt) for fmt in (Format.SYMPHONY_MESSAGEML, Format.DISCORD_MARKDOWN, Format.SLACK_MARKDOWN))
+        for backend in (symphony, discord, slack):
+            await backend.send_message("C1", "Deploy?", components=buttons)
+        rendered = self._backend(Format.DISCORD_MARKDOWN)
+        await rendered.send_message("C1", "Deploy?", components=buttons.render(Format.DISCORD_MARKDOWN))
+
+        assert symphony.calls == [('Deploy?\n<form id="poll"><button name="go" >Go</button></form>', {})]
+        assert discord.calls == rendered.calls == [("Deploy?", {"components": buttons.render(Format.DISCORD_MARKDOWN)})]
+        [(content, kwargs)] = slack.calls
+        assert content == "Deploy?"
+        assert [block["type"] for block in kwargs["blocks"]] == ["section", "actions"]

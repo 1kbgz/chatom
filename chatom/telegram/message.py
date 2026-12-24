@@ -191,16 +191,7 @@ class TelegramMessage(Message):
         Returns:
             TelegramMessage: A new TelegramMessage instance.
         """
-        from chatom.format import Format
-
-        content = formatted.render(Format.TELEGRAM_HTML)
-
-        return cls(
-            content=content,
-            backend="telegram",
-            metadata=dict(formatted.metadata),
-            **kwargs,
-        )
+        return super().from_formatted(formatted, backend="telegram", **kwargs)
 
     @classmethod
     def from_api_response(cls, data: dict[str, Any]) -> "TelegramMessage":

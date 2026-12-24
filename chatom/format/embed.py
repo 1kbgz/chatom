@@ -6,6 +6,7 @@ It renders a text fallback for all formats and exposes per-backend structured
 payloads via to_discord_dict(), to_slack_attachment(), and to_symphony_messageml().
 """
 
+import html
 from typing import Any
 
 from pydantic import Field
@@ -53,6 +54,29 @@ class FormattedEmbed(BaseModel):
         embeds should use the structured-payload methods instead.
         """
         fmt = Format(format) if isinstance(format, str) else format
+        if fmt in (Format.HTML, Format.TELEGRAM_HTML, Format.SYMPHONY_MESSAGEML):
+            return self._escaped()._render_text(fmt)
+        return self._render_text(fmt)
+
+    def _escaped(self) -> "FormattedEmbed":
+        """Return this embed with its text and links escaped for HTML and MessageML."""
+        e = self.embed
+
+        def escaped(part: Any, *names: str) -> Any:
+            return part.model_copy(update={name: html.escape(getattr(part, name) or "") for name in names}) if part else part
+
+        return FormattedEmbed(
+            embed=escaped(e, "title", "description", "url").model_copy(
+                update={
+                    "author": escaped(e.author, "name", "url"),
+                    "footer": escaped(e.footer, "text"),
+                    "image": escaped(e.image, "url"),
+                    "fields": [escaped(field, "name", "value") for field in e.fields],
+                }
+            )
+        )
+
+    def _render_text(self, fmt: Format) -> str:
         parts: list[str] = []
 
         if self.embed.author:
@@ -257,12 +281,15 @@ class FormattedEmbed(BaseModel):
             author_elements.append({"type": "mrkdwn", "text": name})
             blocks.insert(0, {"type": "context", "elements": author_elements})
 
+        if e.components is not None:
+            blocks.extend(e.components.render(Format.SLACK_MARKDOWN))
+
         attachment["blocks"] = blocks
         return attachment
 
     def to_symphony_messageml(self) -> str:
         """Convert to Symphony MessageML ``<card>`` markup."""
-        e = self.embed
+        e = self._escaped().embed
         parts: list[str] = []
 
         # Header

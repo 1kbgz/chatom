@@ -15,6 +15,7 @@ from .parse import _TableNode, parse_markup
 from .table import Table
 from .text import (
     Bold,
+    Callout,
     ChannelMention,
     Code,
     CodeBlock,
@@ -121,6 +122,10 @@ def render_safe_html(node: TextNode) -> str:
     for node_type, tag in _WRAPPERS.items():
         if isinstance(node, node_type):
             return f"<{tag}>{render_safe_html(node.child)}</{tag}>"
+    if isinstance(node, Callout):
+        emoji = f"{_escape(node.shown_emoji)} " if node.shown_emoji else ""
+        title = f"<strong>{_escape(node.shown_title)}</strong><br>" if node.shown_title else ""
+        return f"<blockquote>{emoji}{title}{render_safe_html(node.child)}</blockquote>"
     if isinstance(node, Spoiler):
         return _span("chatom-spoiler", render_safe_html(node.child))
     if isinstance(node, Heading):

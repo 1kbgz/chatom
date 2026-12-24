@@ -4,6 +4,7 @@ This module provides the Embed class for rich message embeds.
 """
 
 from datetime import datetime
+from typing import Any
 
 from .base import BaseModel, Field
 
@@ -120,6 +121,7 @@ class Embed(BaseModel):
         image: Main image.
         video: Video content.
         fields: List of embed fields.
+        components: Interactive UI components shown inside the embed.
     """
 
     title: str = Field(
@@ -165,6 +167,13 @@ class Embed(BaseModel):
     fields: list[EmbedField] = Field(
         default_factory=list,
         description="List of embed fields.",
+    )
+    components: Any = Field(
+        default=None,
+        description=(
+            "Interactive UI components shown inside the embed, which only Slack supports. "
+            "This is a ``chatom.format.ComponentContainer`` but is typed as ``Any`` here to avoid a circular import."
+        ),
     )
 
     def add_field(self, name: str, value: str, inline: bool = False) -> "Embed":

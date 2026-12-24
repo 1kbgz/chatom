@@ -90,7 +90,10 @@ symphony = SymphonyBackend(
 )
 await symphony.add_reaction(message=sent, emoji="\N{THUMBS UP SIGN}")
 await symphony.remove_reaction(message=sent, emoji="\N{THUMBS UP SIGN}")
+reactions = await symphony.fetch_reactions(sent)
 ```
+
+`fetch_reactions` reads the same service and returns one `ReactionEvent` per user and emoji, oldest first.
 
 That service is not part of Symphony's published API specification and may
 change without notice, which is why the flag defaults to off. An instance with

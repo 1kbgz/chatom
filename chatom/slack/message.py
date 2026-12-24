@@ -315,16 +315,8 @@ class SlackMessage(Message):
         Returns:
             SlackMessage: A new SlackMessage instance.
         """
-        from chatom.format import Format
-
-        content = formatted.render(Format.SLACK_MARKDOWN)
-
-        return cls(
-            content=content,
-            text=content,
-            metadata=dict(formatted.metadata),
-            **kwargs,
-        )
+        message = super().from_formatted(formatted, backend="slack", **kwargs)
+        return message.model_copy(update={"text": message.content})
 
     @classmethod
     def from_api_response(cls, data: dict[str, Any]) -> "SlackMessage":

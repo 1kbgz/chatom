@@ -27,6 +27,7 @@ from ..base import (
     BaseModel,
     Channel,
     ChannelRegistry,
+    Embed,
     Interaction,
     Message,
     Organization,
@@ -1041,6 +1042,11 @@ class BackendBase(BaseModel):
           specific message (Discord ``reference=``, Telegram
           ``reply_to_message_id``, Slack ``thread_ts``). Symphony has no
           native reply and silently ignores this.
+        - ``components``: a ``ComponentContainer``, or the list it renders
+          to for this backend. Slack, Discord, Telegram and Symphony show
+          the buttons and menus, and the other backends ignore them.
+        - ``embeds``: ``list[Embed]``. Slack and Discord show each as an
+          embed, and the other backends get it as text after the content.
 
         Args:
             channel: The channel to send to (ID string or Channel object).
@@ -1060,6 +1066,28 @@ class BackendBase(BaseModel):
             >>> msg = await backend.send_message("C123", "In thread", thread=parent_msg)
             >>> msg = await backend.send_message("C123", "Replying", reply_to=parent_msg)
         """
+        components = kwargs.pop("components", None)
+        if components:
+            from ..format.components import attach_components_for_backend
+
+            kwargs["content"] = content
+            attach_components_for_backend(kwargs, components, self.get_format())
+            content = kwargs.pop("content")
+
+        # Slack and Discord show an embed themselves. The other backends get it as text after the content.
+        embeds = kwargs.get("embeds")
+        fmt = self.get_format()
+        if embeds and fmt not in (Format.SLACK_MARKDOWN, Format.DISCORD_MARKDOWN) and all(isinstance(embed, Embed) for embed in embeds):
+            from ..format.embed import FormattedEmbed
+
+            del kwargs["embeds"]
+            if fmt == Format.SYMPHONY_MESSAGEML:
+                content += "".join(FormattedEmbed(embed=embed).to_symphony_messageml() for embed in embeds)
+            else:
+                texts = [FormattedEmbed(embed=embed).render(fmt) for embed in embeds]
+                line = "<br/>" if fmt == Format.HTML else "\n"
+                content = f"{line}{line}".join(part.replace("\n", line) if fmt == Format.HTML else part for part in [content, *texts] if part)
+
         pieces = self.split_content(content)
         if len(pieces) <= 1:
             return await self._send_message(channel, content, **kwargs)
@@ -1889,6 +1917,25 @@ class BackendBase(BaseModel):
             >>> await backend.remove_reaction("M123", "👍", channel="C123")
         """
         raise NotImplementedError("This backend does not support reactions")
+
+    async def fetch_reactions(
+        self,
+        message: str | Message,
+        channel: str | Channel | None = None,
+    ) -> list[ReactionEvent]:
+        """Fetch the reactions on a message.
+
+        Args:
+            message: The message to read reactions from (ID string or Message object).
+            channel: The channel containing the message (required if message is a string).
+
+        Returns:
+            One added-reaction event per user and emoji, oldest first.
+
+        Raises:
+            NotImplementedError: If the backend doesn't support reading reactions.
+        """
+        raise NotImplementedError("This backend does not support fetching reactions")
 
     # Channel/Room management methods
 

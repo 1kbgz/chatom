@@ -1,6 +1,7 @@
 """Tests for the Matrix backend, with matrix-sdk-python's client replaced by fakes."""
 
 import asyncio
+import inspect
 import json
 import time
 
@@ -34,8 +35,12 @@ class FakeContent:
         return True
 
 
+# matrix-sdk-python 0.21 added the send state of a reaction, which a reaction from the server has none of.
+_SEND_STATE = {"send_state": None} if "send_state" in inspect.signature(sdk.ReactionSenderData).parameters else {}
+
+
 def reaction(key, *senders):
-    return sdk.Reaction(key=key, senders=[sdk.ReactionSenderData(sender_id=sender, timestamp=ts) for sender, ts in senders])
+    return sdk.Reaction(key=key, senders=[sdk.ReactionSenderData(sender_id=sender, timestamp=ts, **_SEND_STATE) for sender, ts in senders])
 
 
 class FakeEvent:

@@ -5,7 +5,7 @@ This module provides the Message class representing a chat message.
 
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Optional, Self
 
 from pydantic import AliasChoices
 
@@ -518,7 +518,7 @@ class Message(Identifiable):
         formatted: "FormattedMessage",
         backend: str = "",
         **kwargs: Any,
-    ) -> "Message":
+    ) -> Self:
         """Create a Message from a FormattedMessage.
 
         Renders the FormattedMessage in the appropriate format for the
@@ -539,13 +539,28 @@ class Message(Identifiable):
             >>> msg.content
             '*Hello* world'
         """
-        from chatom.format import Format, get_format_for_backend
+        from chatom.format import Callout, ComponentContainer, Format, get_format_for_backend
 
         # Determine the format for rendering
         if backend:
             target_format = get_format_for_backend(backend)
         else:
             target_format = Format.PLAINTEXT
+
+        # Slack and Discord show an embed with a colored edge, so a callout is sent as one.
+        callouts = [node for node in formatted.content if isinstance(node, Callout)]
+        callout_embeds = []
+        if target_format in (Format.SLACK_MARKDOWN, Format.DISCORD_MARKDOWN):
+            callout_embeds = [callout.to_embed(target_format) for callout in callouts]
+            formatted = formatted.model_copy(update={"content": [node for node in formatted.content if not isinstance(node, Callout)]})
+
+        # Symphony renders a callout's components inside its card, and Slack inside its embed.
+        # Elsewhere they are sent with the message's.
+        components = formatted.components
+        if target_format not in (Format.SYMPHONY_MESSAGEML, Format.SLACK_MARKDOWN):
+            rows = [row for callout in callouts if callout.components for row in callout.components.rows]
+            if rows:
+                components = ComponentContainer(rows=[*(components.rows if components else []), *rows])
 
         # Render the content
         content = formatted.render(target_format)
@@ -564,15 +579,17 @@ class Message(Identifiable):
             for att in formatted.attachments
         ]
 
-        # Extract embeds
-        embeds = [fe.embed for fe in formatted.embeds]
+        # Extract embeds. A backend without embeds of its own is sent each one as text, so one
+        # that is already in the content is left out there.
+        native = target_format in (Format.SLACK_MARKDOWN, Format.DISCORD_MARKDOWN)
+        embeds = [fe.embed for fe in formatted.embeds if native or not any(fe is node for node in formatted.content)] + callout_embeds
 
         return cls(
             content=content,
             backend=backend,
             attachments=attachments,
             embeds=embeds,
-            components=formatted.components,
+            components=components,
             metadata=dict(formatted.metadata),
             **kwargs,
         )

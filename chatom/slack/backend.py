@@ -4,7 +4,7 @@ import asyncio
 import re
 from collections import OrderedDict
 from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import aclosing
+from contextlib import aclosing, asynccontextmanager, suppress
 from datetime import UTC, datetime
 from logging import getLogger
 from typing import Any, ClassVar
@@ -18,8 +18,11 @@ from ..base import (
     AttachmentType,
     BackendCapabilities,
     Channel,
+    Embed,
     Emoji,
     Image,
+    Interaction,
+    InteractionType,
     Message,
     MessageType,
     Organization,
@@ -29,6 +32,7 @@ from ..base import (
     Thread,
     User,
 )
+from ..format.embed import FormattedEmbed
 from ..format.variant import Format
 from .channel import SlackChannel
 from .config import SlackConfig
@@ -71,6 +75,48 @@ def _slack_reaction_event(event: dict, channel_id: str | None, skip_user_id: str
         timestamp=datetime.fromtimestamp(float(event_ts), tz=UTC) if event_ts else None,
         backend="slack",
     )
+
+
+def _slack_link(attachment: Attachment) -> dict[str, Any]:
+    """Return a chatom attachment as a Slack attachment that links to its file, showing it if it is an image."""
+    name = attachment.filename or attachment.url
+    link: dict[str, Any] = {"fallback": name, "title": name, "title_link": attachment.url}
+    if attachment.attachment_type == AttachmentType.IMAGE:
+        link["image_url"] = attachment.url
+    return link
+
+
+def _slack_interactions(payload: dict, channel_id: str | None) -> list[Interaction]:
+    """Return the interactions in a Slack ``block_actions`` payload, one for each action in it."""
+    if payload.get("type") != "block_actions":
+        return []
+    container = payload.get("container") or {}
+    event_channel_id = (payload.get("channel") or {}).get("id") or container.get("channel_id") or ""
+    if channel_id and event_channel_id != channel_id:
+        return []
+    user = payload.get("user") or {}
+    interactions = []
+    for action in payload.get("actions") or []:
+        kind = action.get("type", "")
+        selected = [action["selected_option"]] if action.get("selected_option") else action.get("selected_options") or []
+        values = [option["value"] for option in selected] or ([action["value"]] if action.get("value") is not None else [])
+        action_ts = action.get("action_ts")
+        interactions.append(
+            Interaction(
+                id=action_ts or "",
+                type=InteractionType.BUTTON if kind == "button" else InteractionType.SELECT if kind.endswith("select") else InteractionType.OTHER,
+                action_id=action.get("action_id", ""),
+                values=values,
+                user=SlackUser(id=user.get("id", ""), name=user.get("name") or user.get("username") or ""),
+                channel=SlackChannel(id=event_channel_id),
+                message_id=container.get("message_ts") or (payload.get("message") or {}).get("ts") or "",
+                response_token=payload.get("response_url") or "",
+                created_at=datetime.fromtimestamp(float(action_ts), tz=UTC) if action_ts else None,
+                raw=payload,
+                backend="slack",
+            )
+        )
+    return interactions
 
 
 def _slack_attachments(files: list[dict]) -> list[Attachment]:
@@ -154,6 +200,11 @@ class SlackBackend(BackendBase):
     # Internal client (set during connect)
     _client: Any = None
     _async_client: Any = None
+
+    # The one Socket Mode connection, which the event and interaction streams share
+    _socket_client: Any = None
+    _socket_task: Any = None
+    _socket_listeners: Any = None
 
     # Cached bot info (set during connect or on first get_bot_info call)
     _bot_user_id: str | None = None
@@ -741,6 +792,16 @@ class SlackBackend(BackendBase):
             kwargs.pop("thread", None)
             kwargs.pop("reply_to", None)
             kwargs.pop("thread_id", None)
+
+        # A chatom attachment is a link to a file. Slack takes it as an attachment that links to the file.
+        if kwargs.get("attachments"):
+            kwargs["attachments"] = [_slack_link(item) if isinstance(item, Attachment) else item for item in kwargs["attachments"]]
+
+        # Slack shows an embed as an attachment, with the embed's color on its edge
+        embeds = kwargs.pop("embeds", None)
+        if embeds:
+            converted = [FormattedEmbed(embed=embed).to_slack_attachment() if isinstance(embed, Embed) else embed for embed in embeds]
+            kwargs["attachments"] = [*(kwargs.get("attachments") or []), *converted]
 
         response = await self._async_client.chat_postMessage(
             channel=channel_id,
@@ -1339,17 +1400,6 @@ class SlackBackend(BackendBase):
         if channel is not None:
             channel_id = await self._resolve_channel_id(channel)
 
-        if not self.config.app_token:
-            raise RuntimeError("Socket Mode requires an app token (xapp-...). Set app_token in SlackConfig to enable message streaming.")
-
-        try:
-            from slack_sdk.socket_mode.aiohttp import SocketModeClient
-            from slack_sdk.socket_mode.async_client import AsyncBaseSocketModeClient
-            from slack_sdk.socket_mode.request import SocketModeRequest
-            from slack_sdk.socket_mode.response import SocketModeResponse
-        except ImportError as e:
-            raise RuntimeError(f"slack_sdk socket_mode required for streaming: {e}. Install with: pip install slack_sdk[socket_mode]") from e
-
         # Get bot info for filtering
         bot_info = await self.get_bot_info()
         bot_user_id = bot_info.id if bot_info else None
@@ -1369,12 +1419,8 @@ class SlackBackend(BackendBase):
         # so handlers MUST be async and can use regular await
         backend_ref = self  # Capture reference for closure
 
-        async def handle_message(client: AsyncBaseSocketModeClient, req: SocketModeRequest):
+        async def handle_message(req: Any):
             try:
-                # Acknowledge the event
-                response = SocketModeResponse(envelope_id=req.envelope_id)
-                await client.send_socket_mode_response(response)
-
                 if req.type == "events_api":
                     event = req.payload.get("event", {})
                     event_type = event.get("type")
@@ -1491,33 +1537,93 @@ class SlackBackend(BackendBase):
                 # Log the error for debugging
                 _log.exception(f"Error handling Slack message: {e}")
 
-        # Create Socket Mode client - use app_token_str to get the actual token value
-        socket_client = SocketModeClient(
-            app_token=self.config.app_token_str,
-            web_client=self._async_client,
-        )
-        socket_client.socket_mode_request_listeners.append(handle_message)
-
-        # Start Socket Mode in background
-        socket_task = asyncio.create_task(socket_client.connect())
-
-        # Wait for the socket connection to be established
-        await asyncio.sleep(5)
-
-        try:
-            while not stop_event.is_set():
-                try:
-                    # Wait for messages with a timeout to allow checking stop_event
-                    message = await asyncio.wait_for(message_queue.get(), timeout=1.0)
-                    yield message
-                except TimeoutError:
-                    continue
-        finally:
-            # Clean up
-            stop_event.set()
-            await socket_client.close()
-            socket_task.cancel()
+        async with self._socket_listener(handle_message):
             try:
-                await socket_task
-            except asyncio.CancelledError:
-                pass
+                while not stop_event.is_set():
+                    try:
+                        # Wait for messages with a timeout to allow checking stop_event
+                        message = await asyncio.wait_for(message_queue.get(), timeout=1.0)
+                        yield message
+                    except TimeoutError:
+                        continue
+            finally:
+                stop_event.set()
+
+    @asynccontextmanager
+    async def _socket_listener(self, listener: Any) -> AsyncGenerator[None]:
+        """Give a listener each Socket Mode request for the length of the block.
+
+        Slack sends a request to only one of an app's connections, so the event
+        and interaction streams share one: the first listener opens it and the
+        last one to leave closes it. Each request is acknowledged once, before
+        the listeners see it.
+        """
+        if not self.config.app_token:
+            raise RuntimeError("Socket Mode requires an app token (xapp-...). Set app_token in SlackConfig to enable streaming.")
+        try:
+            from slack_sdk.socket_mode.aiohttp import SocketModeClient
+            from slack_sdk.socket_mode.response import SocketModeResponse
+        except ImportError as e:
+            raise RuntimeError(f"slack_sdk socket_mode required for streaming: {e}. Install with: pip install slack_sdk[socket_mode]") from e
+
+        if self._socket_client is None:
+            listeners: list[Any] = []
+
+            async def dispatch(client: Any, req: Any) -> None:
+                await client.send_socket_mode_response(SocketModeResponse(envelope_id=req.envelope_id))
+                for each in tuple(listeners):
+                    await each(req)
+
+            # Use app_token_str to get the actual token value
+            self._socket_client = SocketModeClient(app_token=self.config.app_token_str, web_client=self._async_client)
+            self._socket_client.socket_mode_request_listeners.append(dispatch)
+            self._socket_listeners = listeners
+            listeners.append(listener)
+            self._socket_task = asyncio.create_task(self._socket_client.connect())
+            # Wait for the socket connection to be established
+            await asyncio.sleep(5)
+        else:
+            self._socket_listeners.append(listener)
+        try:
+            yield
+        finally:
+            self._socket_listeners.remove(listener)
+            if not self._socket_listeners:
+                client, task = self._socket_client, self._socket_task
+                self._socket_client = self._socket_task = self._socket_listeners = None
+                await client.close()
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    async def stream_interactions(
+        self,
+        channel: str | Channel | None = None,
+    ) -> AsyncIterator[Interaction]:
+        """Stream presses of buttons and choices from menus in real-time using Socket Mode.
+
+        Each action in a ``block_actions`` payload is an
+        :class:`~chatom.base.Interaction`. Its ``response_token`` is the
+        payload's ``response_url``. The app needs interactivity enabled.
+
+        Args:
+            channel: Optional channel to filter interactions (ID string or Channel object).
+
+        Yields:
+            Interaction: Each interaction as it arrives.
+        """
+        self._ensure_connected()
+        channel_id = await self._resolve_channel_id(channel) if channel is not None else None
+        queue: asyncio.Queue[Interaction] = asyncio.Queue()
+
+        async def handle_interaction(req: Any) -> None:
+            if req.type == "interactive":
+                for interaction in _slack_interactions(req.payload, channel_id):
+                    # The channel's name, as a message from the stream has it
+                    with suppress(Exception):
+                        interaction.channel = await self._fetch_channel_by_id(interaction.channel_id) or interaction.channel
+                    await queue.put(interaction)
+
+        async with self._socket_listener(handle_interaction):
+            while True:
+                yield await queue.get()
