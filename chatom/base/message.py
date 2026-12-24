@@ -5,7 +5,7 @@ This module provides the Message class representing a chat message.
 
 from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Optional, Self
 
 from pydantic import AliasChoices
 
@@ -518,7 +518,7 @@ class Message(Identifiable):
         formatted: "FormattedMessage",
         backend: str = "",
         **kwargs: Any,
-    ) -> "Message":
+    ) -> Self:
         """Create a Message from a FormattedMessage.
 
         Renders the FormattedMessage in the appropriate format for the

@@ -1874,7 +1874,7 @@ class DiscordBackend(BackendBase):
                 stop_event.set()
 
     @asynccontextmanager
-    async def _gateway(self) -> AsyncIterator[None]:
+    async def _gateway(self) -> AsyncGenerator[None]:
         """Keep the client connected to the gateway for the length of the block.
 
         The event and interaction streams share the connection: the first one

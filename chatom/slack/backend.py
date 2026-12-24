@@ -1550,7 +1550,7 @@ class SlackBackend(BackendBase):
                 stop_event.set()
 
     @asynccontextmanager
-    async def _socket_listener(self, listener: Any) -> AsyncIterator[None]:
+    async def _socket_listener(self, listener: Any) -> AsyncGenerator[None]:
         """Give a listener each Socket Mode request for the length of the block.
 
         Slack sends a request to only one of an app's connections, so the event

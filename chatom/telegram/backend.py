@@ -867,7 +867,7 @@ class TelegramBackend(BackendBase):
                 return []
             if channel_id and str(reacted.chat.id) != channel_id:
                 return []
-            return _telegram_reaction_events(reacted)
+            return [*_telegram_reaction_events(reacted)]
 
         msg = update.message
         if msg is None:
@@ -886,7 +886,7 @@ class TelegramBackend(BackendBase):
         return [message]
 
     @asynccontextmanager
-    async def _updates(self, skip_history: bool) -> AsyncIterator["asyncio.Queue[Any]"]:
+    async def _updates(self, skip_history: bool) -> AsyncGenerator["asyncio.Queue[Any]"]:
         """Give a queue of the bot's updates for the length of the block; None on it means the updates have ended.
 
         Telegram gives a bot's updates to one caller at a time, so the event

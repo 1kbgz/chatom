@@ -12,7 +12,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from urllib.error import HTTPError
@@ -1712,18 +1712,17 @@ class SymphonyBackend(BackendBase):
             detail = exc.read().decode(errors="replace")
             raise RuntimeError(f"Symphony reaction request failed ({exc.code}): {detail}") from exc
 
-        reactions = [
+        added = sorted((entry["ts"], str(entry["userId"]), emoji) for emoji, entries in found.items() for entry in entries)
+        return [
             ReactionEvent(
-                user=SymphonyUser(id=str(entry["userId"])),
+                user=SymphonyUser(id=user_id),
                 emoji=Emoji(unicode=emoji),
                 event_type=ReactionEventType.ADDED,
-                timestamp=datetime.fromtimestamp(entry["ts"] / 1000, tz=UTC),
+                timestamp=datetime.fromtimestamp(ts / 1000, tz=UTC),
                 backend=self.name,
             )
-            for emoji, entries in found.items()
-            for entry in entries
+            for ts, user_id, emoji in added
         ]
-        return sorted(reactions, key=lambda reaction: reaction.timestamp)
 
     def mention_user(self, user: User) -> str:
         """Format a user mention for Symphony.
@@ -2105,7 +2104,7 @@ class SymphonyBackend(BackendBase):
                 stop_event.set()
 
     @contextlib.asynccontextmanager
-    async def _datafeed_listener(self, listener: Any) -> AsyncIterator[None]:
+    async def _datafeed_listener(self, listener: Any) -> AsyncGenerator[None]:
         """Subscribe a listener to the datafeed for the length of the block.
 
         The BDK has one datafeed loop, which the message and interaction
