@@ -1619,6 +1619,9 @@ class SlackBackend(BackendBase):
         async def handle_interaction(req: Any) -> None:
             if req.type == "interactive":
                 for interaction in _slack_interactions(req.payload, channel_id):
+                    # The channel's name, as a message from the stream has it
+                    with suppress(Exception):
+                        interaction.channel = await self._fetch_channel_by_id(interaction.channel_id) or interaction.channel
                     await queue.put(interaction)
 
         async with self._socket_listener(handle_interaction):

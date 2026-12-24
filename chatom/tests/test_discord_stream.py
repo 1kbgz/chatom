@@ -109,6 +109,7 @@ def _interaction(custom_id: str = "acknowledge", channel_id: int = 7, component_
         data={"custom_id": custom_id, "component_type": component_type, "values": values or []},
         user=SimpleNamespace(id=9, name="alice"),
         channel_id=channel_id,
+        channel=SimpleNamespace(name="ops"),
         message=SimpleNamespace(id=5),
         token="token-1",
         created_at=None,
@@ -133,7 +134,7 @@ async def test_presses_and_choices_become_interactions():
     await stream.aclose()
 
     assert (pressed.type, pressed.action_id, pressed.user_id, pressed.channel_id) == (InteractionType.BUTTON, "acknowledge", "9", "7")
-    assert (pressed.message_id, pressed.response_token, pressed.backend) == ("5", "token-1", "discord")
+    assert (pressed.message_id, pressed.response_token, pressed.backend, pressed.channel.name) == ("5", "token-1", "discord", "ops")
     assert (picked.type, picked.action_id, picked.values) == (InteractionType.SELECT, "pick", ["prod"])
     # An interaction in another channel is still acknowledged, and one that is not from a component is left alone
     other.response.defer.assert_awaited_once()

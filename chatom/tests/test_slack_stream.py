@@ -9,7 +9,7 @@ import pytest
 
 from chatom.base import Attachment, AttachmentType, Embed, InteractionType, ReactionEvent, ReactionEventType, User
 from chatom.format import ComponentContainer
-from chatom.slack import SlackBackend, SlackConfig
+from chatom.slack import SlackBackend, SlackChannel, SlackConfig
 
 
 class FakeSocketModeClient:
@@ -207,6 +207,7 @@ async def _next(stream):
 @pytest.mark.asyncio
 async def test_presses_and_choices_become_interactions():
     async with _socket_backend() as backend:
+        SlackBackend._fetch_channel_by_id.return_value = SlackChannel(id="C1", name="general")
         stream = backend.stream_interactions(channel="C1")
         pending = await _next(stream)
         client = FakeSocketModeClient.instance
@@ -217,6 +218,7 @@ async def test_presses_and_choices_become_interactions():
 
     assert (pressed.type, pressed.action_id, pressed.values) == (InteractionType.BUTTON, "acknowledge", ["7"])
     assert (pressed.user_id, pressed.user.name, pressed.channel_id, pressed.message_id) == ("U1", "alice", "C1", "1.000100")
+    assert pressed.channel.name == "general"
     assert (pressed.response_token, pressed.backend, pressed.created_at.timestamp()) == ("https://hooks.example/1", "slack", 2.5)
     assert (picked.type, picked.action_id, picked.values) == (InteractionType.SELECT, "pick", ["prod"])
 

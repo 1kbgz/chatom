@@ -978,7 +978,7 @@ class TelegramBackend(BackendBase):
                     type=InteractionType.BUTTON,
                     action_id=pressed.data or "",
                     user=TelegramUser(id=str(pressed.from_user.id), name=pressed.from_user.full_name or ""),
-                    channel=TelegramChannel(id=chat_id) if chat_id else None,
+                    channel=TelegramChannel(id=chat_id, name=pressed.message.chat.title or "") if chat_id else None,
                     message_id=str(pressed.message.message_id) if pressed.message else "",
                     backend="telegram",
                 )

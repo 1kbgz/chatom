@@ -1945,7 +1945,7 @@ class DiscordBackend(BackendBase):
                     action_id=data.get("custom_id", ""),
                     values=list(data.get("values") or []),
                     user=DiscordUser(id=str(interaction.user.id), name=interaction.user.name or "") if interaction.user else None,
-                    channel=DiscordChannel(id=str(interaction.channel_id)),
+                    channel=DiscordChannel(id=str(interaction.channel_id), name=getattr(interaction.channel, "name", None) or ""),
                     message_id=str(interaction.message.id) if interaction.message else "",
                     response_token=interaction.token,
                     created_at=interaction.created_at,

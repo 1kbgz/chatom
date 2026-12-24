@@ -103,6 +103,7 @@ async def test_button_presses_become_interactions():
 
     assert (pressed.id, pressed.type, pressed.action_id) == ("77", InteractionType.BUTTON, "acknowledge")
     assert (pressed.user_id, pressed.user.name, pressed.channel_id, pressed.message_id, pressed.backend) == ("9", "Alice", "5", "10", "telegram")
+    assert pressed.channel.name == "team"
     assert backend._bot.answer_callback_query.await_count == 2
     assert backend._update_task is None
 

@@ -2162,13 +2162,15 @@ class SymphonyBackend(BackendBase):
                     return
                 values = dict(event.form_values or {})
                 user = initiator.user
+                # The room's name, as a message from the datafeed has it
+                looked_up = await backend._fetch_channel_by_id(stream_id)
                 await queue.put(
                     Interaction(
                         type=InteractionType.BUTTON,
                         # Symphony gives the name of the pressed button as the form value `action`
                         action_id=str(values.get("action", "")),
                         user=SymphonyUser(id=str(user.user_id), name=user.display_name or "") if user else None,
-                        channel=SymphonyChannel(id=stream_id),
+                        channel=SymphonyChannel(id=stream_id, name=(looked_up.name if looked_up else "") or ""),
                         message_id=event.form_message_id or "",
                         backend=backend.name,
                         metadata={"form_id": event.form_id, "form_values": values},

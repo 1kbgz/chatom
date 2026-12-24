@@ -10,6 +10,7 @@ import pytest
 
 from chatom.base import InteractionType, Message, ReactionEventType
 from chatom.symphony.backend import SymphonyBackend, _message_identifiers
+from chatom.symphony.channel import SymphonyChannel
 from chatom.symphony.config import SymphonyConfig
 
 
@@ -504,8 +505,10 @@ class TestStreamInteractions:
         pending = asyncio.ensure_future(anext(stream))
         await asyncio.sleep(0)
 
-        await datafeed.press("stream-1", "acknowledge")
+        with patch.object(SymphonyBackend, "_fetch_channel_by_id", AsyncMock(return_value=SymphonyChannel(id="stream-1", name="Support"))):
+            await datafeed.press("stream-1", "acknowledge")
         interaction = await pending
+        assert interaction.channel.name == "Support"
 
         assert interaction.type == InteractionType.BUTTON
         assert interaction.action_id == "acknowledge"
